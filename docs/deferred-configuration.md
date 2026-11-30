@@ -23,7 +23,6 @@ This is a migration register, not a list of approved changes.
 | Other statistics | 3 days |
 | Integration intervals and methods | Essential/non-essential trapezoidal, 1-minute max sub-interval; cost integrators left |
 | Daily energy meter cycle | Daily; five legacy tariff names |
-| Solcast allocation | 5 per execution, 90 min off-peak / 120 min PV; previous polling age >95 / >125 min |
 | Recorder | Existing 7300 days, commit interval 5 seconds; not configured by native code |
 | PV tariff pre-PV definition | Non-PV peak with azimuth <180° |
 | Prices | Read existing input_number.energy_price_peak and input_number.energy_price_offpeak; 0 fallback as before |
@@ -36,6 +35,7 @@ This is a migration register, not a list of approved changes.
 - Grid charging switch is switch.ss_grid_charge_enabled; only on during offpeak, off for unknown/unavailable/off.
 - Retain the fixed midnight–06:00 program 1 control window and signed grid cost; no export policy.
 - No discretionary load control yet.
+- Solcast forecast updates are managed externally by the user; EMS only consumes forecast sensor values.
 - Retain the original SOC arithmetic and conditional order, including the usable-capacity interpretation and possible out-of-range result. These are not approved for modification.
 - The special case mentioned previously is not yet specified.
 - Preserve the existing P90 formulas and statistical history in the compatibility package.
