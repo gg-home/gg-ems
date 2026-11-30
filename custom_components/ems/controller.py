@@ -1,4 +1,4 @@
-"""Translate the five EMS control automations to Home Assistant events."""
+"""Translate the four EMS control automations to Home Assistant events."""
 
 import asyncio
 from collections.abc import Callable, Coroutine
@@ -16,10 +16,7 @@ from .activity import EmsActivity
 from .calculations import is_smart_charge_window, pv_tariff
 from .const import (
     ACTIVITY_ENTITY_ID, BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE, EVN_SELECTOR,
-    GRID_CHARGE_SWITCH,
-    NIGHT_TARGET, OFFPEAK_WINDOW, PV_TARIFF_LABEL, PV_WINDOW, SOLCAST_LAST_POLL,
-    SOLCAST_MAX_CALLS, SOLCAST_OFFPEAK_INTERVAL, SOLCAST_OFFPEAK_MIN_AGE,
-    SOLCAST_PV_INTERVAL, SOLCAST_PV_MIN_AGE, SUN,
+    GRID_CHARGE_SWITCH, NIGHT_TARGET, OFFPEAK_WINDOW, PV_TARIFF_LABEL, PV_WINDOW, SUN,
 )
 from .readings import Readings
 
@@ -90,7 +87,6 @@ class EmsController:
         self._run("evn_tariff", self._set_evn_tariff())
         self._run("pv_tariff", self._set_pv_tariff())
         self._run("grid_permission", self._set_grid_permission())
-        self._run("solcast", self._update_solcast(), restart=True)
 
     async def async_stop(self) -> None:
         """Remove listeners and cancel in-flight automation tasks."""
@@ -114,18 +110,14 @@ class EmsController:
         self._pending_tasks.clear()
 
     @callback
-    def _run(self, key: str, work: Coroutine[Any, Any, None], *, restart: bool = False) -> None:
-        """Implement the original single/restart automation modes."""
+    def _run(self, key: str, work: Coroutine[Any, Any, None]) -> None:
+        """Implement the original single automation mode."""
         previous = self._tasks.get(key)
         if previous and not previous.done():
-            if not restart:
-                _LOGGER.debug("Skipping %s: previous execution still running", key)
-                work.close()
-                return
-            _LOGGER.debug("Restarting %s: cancelling previous execution", key)
-            previous.cancel()
+            _LOGGER.debug("Skipping %s: previous execution still running", key)
+            work.close()
+            return
         _LOGGER.debug("Starting EMS automation %s", key)
-        # Forecast loops sleep for hours; they must not block HA startup.
         task = self.hass.async_create_background_task(work, f"ems_{key}")
         self._tasks[key] = task
         self._pending_tasks.add(task)
@@ -160,8 +152,6 @@ class EmsController:
             self._run("evn_tariff", self._set_evn_tariff())
             self._run("grid_permission", self._set_grid_permission())
         self._run("pv_tariff", self._set_pv_tariff())
-        if new and new.state == "on" and (old is None or old.state != "on"):
-            self._run("solcast", self._update_solcast(), restart=True)
 
     @callback
     def _charge_tick(self, now: datetime) -> None:
@@ -239,42 +229,3 @@ class EmsController:
                 key="charge_mode", value="No Grid or Gen",
             )
             _LOGGER.info("Grid charging DISABLED. Time: %s", now.strftime("%H:%M"))
-
-    async def _update_solcast(self) -> None:
-        last = self.hass.states.get(SOLCAST_LAST_POLL)
-        if last is None:
-            _LOGGER.debug("Skipping Solcast: missing last poll entity %s", SOLCAST_LAST_POLL)
-            return
-        try:
-            timestamp = dt_util.parse_datetime(last.state)
-            if timestamp is None:
-                _LOGGER.debug("Skipping Solcast: invalid last poll timestamp %s", last.state)
-                return
-            age = (dt_util.utcnow() - dt_util.as_utc(timestamp)).total_seconds()
-        except (ValueError, TypeError):
-            _LOGGER.debug("Skipping Solcast: invalid last poll state %s", last.state)
-            return
-        offpeak = self._readings.is_state(OFFPEAK_WINDOW, "on")
-        pv = self._readings.is_state(PV_WINDOW, "on")
-        _LOGGER.debug(
-            "Solcast decision: last poll age=%.0fs offpeak=%s pv=%s", age, offpeak, pv
-        )
-        if offpeak and age > SOLCAST_OFFPEAK_MIN_AGE:
-            window, delay = OFFPEAK_WINDOW, SOLCAST_OFFPEAK_INTERVAL
-        elif pv and age > SOLCAST_PV_MIN_AGE:
-            window, delay = PV_WINDOW, SOLCAST_PV_INTERVAL
-        else:
-            _LOGGER.debug("Skipping Solcast: no eligible window or minimum poll age not reached")
-            return
-        for index in range(SOLCAST_MAX_CALLS):
-            _LOGGER.debug(
-                "Calling Solcast update %s/%s (window=%s, interval=%ss)",
-                index + 1, SOLCAST_MAX_CALLS, window, delay,
-            )
-            await self.hass.services.async_call("solcast_solar", "update_forecasts", blocking=True)
-            _LOGGER.debug("Solcast update service completed")
-            self._activity.publish(f"Solcast forecast update requested ({index + 1}/{SOLCAST_MAX_CALLS})")
-            await asyncio.sleep(delay)
-            if self._readings.is_state(window, "off"):
-                _LOGGER.debug("Stopping Solcast updates: %s is off", window)
-                return

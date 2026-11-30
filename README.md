@@ -6,7 +6,7 @@ Version 0.1.0 is the initial migration of the working legacy implementation. It 
 
 ## Installation
 
-Read [the migration checklist](docs/migration.md) before enabling EMS. This integration writes to your inverter. Do not run its five control automations and the legacy equivalents simultaneously.
+Read [the migration checklist](docs/migration.md) before enabling EMS. This integration writes to your inverter. Do not run its four control automations and the legacy equivalents simultaneously. EMS reads forecast sensor values but does not request forecast updates. Users manage Solcast updates externally using their preferred schedule or automation.
 
 Install `custom_components/ems` in the Home Assistant configuration directory, or add this repository in HACS as an Integration custom repository when the branch/version is available. Restart Home Assistant to load the custom integration, then add EMS in Settings > Devices & services. There is no entity mapping configuration in this version.
 
@@ -32,13 +32,12 @@ hours_to_show: 168
 ```
 
 Activity records significant completed service requests (EVN and PV tariff,
-grid charging permission, smart charging mode and target SOC, and Solcast
-updates), controller activation and failed automations. Repeated identical
-tariff, permission, mode and target decisions are suppressed in the timeline
-until the requested value changes or the controller is recreated. Each Solcast
-request and failure is retained individually. A completed service request
-does not confirm that the inverter physically started/stopped charging or that
-the forecast data changed. Verify actual equipment state separately.
+grid charging permission, smart charging mode and target SOC), controller
+activation and failed automations. Repeated identical tariff, permission, mode
+and target decisions are suppressed in the timeline until the requested value
+changes or the controller is recreated. Each failure is retained individually.
+A completed service request does not confirm that the inverter physically
+started/stopped charging. Verify actual equipment state separately.
 
 Activity requires Home Assistant Activity/Logbook and Recorder to be enabled,
 with `sensor.ems_activity` included in their filters. Retention is managed by
@@ -47,5 +46,5 @@ Recorder. No separate database is created.
 For detailed troubleshooting, enable debug logging for EMS from its integration
 menu or configure `custom_components.ems` at DEBUG level in Home Assistant's
 logger. The logs show triggers, decisions, service parameters, completed
-service calls, skipped/restarted tasks, Solcast timing and failures with
-tracebacks. The control schedule, calculations and service calls are unchanged.
+service calls, skipped tasks and failures with tracebacks. The remaining
+control schedules, calculations and service calls are unchanged.

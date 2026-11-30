@@ -13,7 +13,6 @@ CHARGE_CAPACITY = "number.ss_prog1_capacity"
 NIGHT_TARGET = "sensor.ems_battery_night_charge_today"
 EVN_SELECTOR = "select.daily_energy_evn"
 PV_TARIFF_LABEL = "has_pv_tariffs"
-SOLCAST_LAST_POLL = "sensor.solcast_pv_forecast_api_last_polled"
 
 NIGHT_TARGET_SOC = 90.0
 DAY_TARGET_SOC = 100.0
@@ -30,8 +29,3 @@ SUN_DELAY = 120
 SUN_ELEVATION = 10
 SUN_AZIMUTH_MIN = 100
 SUN_AZIMUTH_MAX = 270
-SOLCAST_MAX_CALLS = 5
-SOLCAST_OFFPEAK_INTERVAL = 90 * 60
-SOLCAST_PV_INTERVAL = 120 * 60
-SOLCAST_OFFPEAK_MIN_AGE = 95 * 60
-SOLCAST_PV_MIN_AGE = 125 * 60

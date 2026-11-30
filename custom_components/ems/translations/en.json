@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up EMS",
-        "description": "Complete the migration checklist in the repository first. Keep the historical compatibility package loaded and disable the five legacy EMS control automations before enabling this integration.",
+        "description": "Complete the migration checklist in the repository first. Keep the historical compatibility package loaded and disable the four legacy EMS control automations listed in the migration checklist before enabling this integration. Keep forecast updates external.",
         "data": {
           "migration_ready": "I have completed the migration checklist"
         }
