@@ -1,0 +1,47 @@
+# Initial migration and historical-data exceptions
+
+## Strategy
+
+Do not create replacement counters with new entity IDs. Retain the Home Assistant implementations of utility_meter, integration and statistics, along with their input dependencies, names, unique IDs, cycles, state classes, tariffs, reset behavior and integration methods. The compatibility YAML is an explicit temporary exception to the EMS naming rule. It is derived from the legacy package; the essential energy integrator changes only its source to `sensor.ems_essential_load_power`. The three cost-rate source IDs are unchanged. Recorder retention and the two existing capacity input helpers remain in the package for now.
+
+No automatic registry or database edits are performed. The recorder history for renamed instantaneous calculation entities (as opposed to the retained counters and statistical inputs) is not automatically migrated. Keeping the same existing registry entries and statistic IDs is intended to preserve data, but restoration and historical continuity have not been tested against the production database. Do not rename or delete the entities below.
+
+### Exception register
+
+Each item/group is deferred until an explicit migration plan is approved.
+
+| Existing entity IDs / group | Reason |
+| --- | --- |
+| `sensor.pv_energy_production_daily` | Daily PV meter |
+| `sensor.yard0_pool_heatpump_energy_daily`, `sensor.yard1_pool_pump_energy_daily` | Daily pool meters |
+| `sensor.load_energy_daily_{pv_peek,pv_offpeek,non_pv_peek,non_pv_peek_pre_pv,non_pv_offpeek}`, `select.load_energy_daily` | Total load meter and tariff selector |
+| `sensor.essential_load_energy_daily_{pv_peek,pv_offpeek,non_pv_peek,non_pv_peek_pre_pv,non_pv_offpeek}`, `select.essential_load_energy_daily` | Essential load meter and tariff selector |
+| `sensor.non_essential_load_energy_daily_{pv_peek,pv_offpeek,non_pv_peek,non_pv_peek_pre_pv,non_pv_offpeek}`, `select.non_essential_load_energy_daily` | Non-essential load meter and tariff selector |
+| `sensor.essential_load_energy`, `sensor.non_essential_load_energy` | Accumulated kWh, trapezoidal, 1-minute max sub-interval |
+| `sensor.load_energy_yesterday_non_pv_offpeek`, `sensor.load_energy_yesterday_non_pv_peek`, `sensor.load_energy_yesterday_non_pv_peek_pre_pv`, `sensor.load_energy_yesterday_pv_peek` | Yesterday meter attributes and statistical inputs |
+| `sensor.essential_load_energy_yesterday_pv_peek` | Essential yesterday sample |
+| `sensor.yard0_pool_heatpump_energy_yesterday`, `sensor.yard1_pool_pump_energy_yesterday` | Excluded-energy inputs; retain registry mapping (the legacy name of the latter says Yard0) |
+| `sensor.load_energy_non_pv_peek_pre_pv_7d_max`, `sensor.load_energy_non_pv_peek_pre_pv_7d_mean`, `sensor.load_energy_non_pv_peek_pre_pv_7d_p90` | Pre-PV statistics and weighted estimate |
+| `sensor.essential_load_energy_pv_peek_7d_max`, `sensor.essential_load_energy_pv_peek_7d_mean`, `sensor.essential_load_energy_pv_peek_7d_p90` | Essential statistics and weighted estimate |
+| `sensor.load_energy_non_pv_peek_pre_pv_3d_max`, `sensor.load_energy_pv_peek_3d_mean` | Existing three-day statistics; preserve even though unused by supplied calculations |
+| `sensor.daily_grid_energy_cost` | Daily monetary total and its existing recorder statistic; retain template and unit unchanged |
+| `sensor.ems_energy_savings_lifetime`, `sensor.ems_grid_cost_lifetime`, `sensor.ems_grid_reference_cost_lifetime` | Lifetime financial totals; preserve existing unique IDs (including liefetime typo) |
+| `select.daily_energy_evn`, `sensor.daily_energy_evn_peak`, `sensor.daily_energy_evn_offpeak` | External EVN meter, definition not in legacy repo; retain unchanged |
+| `input_number.ems_battery_total_capacity_kwh`, `input_number.ems_battery_empty_percentage` | Existing capacity configuration; retained unchanged and already EMS-prefixed |
+
+Entity IDs above are the expected names from the legacy file, not an exported entity registry. Verify actual IDs, unique IDs and statistics IDs before cutover. The legacy 3-day PV mean unique ID contains an extra "daily"; do not change it. Keep all actual `has_pv_tariffs` label assignments intact.
+
+## Cutover checklist (test on a restored backup first)
+
+1. Make a full backup of Home Assistant including recorder DB. Record all meter states, last_period attributes, lifetime totals, statistics IDs, tariff labels and current inverter settings. Export or record all legacy entity IDs. Confirm the external EVN meter, prices, Solcast, MQTT, nonessential power and cooling/pool source entities are present.
+2. Install the custom component files. Do not add the integration yet.
+3. Disable the existing **EVN tariff switch**, **Battery smart charge**, **PV tariff selector**, **Solcast Forecast Manual Updates (Offpeak + PV)** and **Battery Grid Charge only during offpeek** automations. Leave the actual EVN outage notification running. The trailing FTC thermostat fragment is not part of EMS. Do not import the malformed automation export.
+4. Replace only the original battery smart charge YAML package with [ems_history_compatibility.yaml](../migration/ems_history_compatibility.yaml), not both. Retain any other existing dependencies and recorder settings. Run HA configuration check, then restart. During the interval before native setup, retained integrators' new or replaced sources may temporarily be unavailable. Perform this outside charging transitions and monitor the inverter.
+5. If any stale template registry entries occupy native EMS entity IDs, resolve only the obsolete *calculation* entities after backup and review. Never remove, rename or recreate the history exceptions. The integration refuses to set up if the intended native IDs are occupied by other platforms. Review the list in `sensor.py` and the binary sensor IDs; native calculation entities use `sensor.ems_*` and windows use `binary_sensor.ems_*`. Do not rename these IDs yet because native dependencies and the compatibility package refer to them.
+6. Add EMS in Devices & services and confirm the migration checklist. Verify no suffixes such as _2 were assigned. Check the two windows, tariff selectors, target SOC and all source readings before leaving the system unattended.
+7. Update external dashboards/automations referencing migrated legacy calculation IDs. The historical exceptions and external source IDs stay unchanged. Confirm the lifetime totals and previous-day data retain their values after a restart. Verify actual charging permission and program 1 commands during off-peak and peak periods, and verify Solcast polling.
+8. Roll back if any result differs unexpectedly: disable/remove the EMS entry first, restore the original package and five legacy automations, restart and verify inverter settings. Use the backup if any historical data was changed.
+
+## Validation still required
+
+Run Home Assistant startup, config flow, unload/reload, restoration, midnight reset, DST, Solcast polling, missing/unavailable external state and inverter service-call tests on a non-production instance first. Confirm no double writes or history resets. A first install cannot restore an old PV window if the old entity is already removed: it seeds from current conditions; later restarts restore the native PV state. Pending trigger timers restart after a restart. The offpeak icon now follows its own state rather than the legacy mismatched icon reference. The native house-power unit is W rather than the legacy lowercase w, and discretionary forecast energy retains a measurement state class without the incompatible energy device class. All actual charge timing and formulas are otherwise retained as specified; exact runtime equivalence is not yet established.

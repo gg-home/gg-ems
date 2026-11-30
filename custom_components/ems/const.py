@@ -1,0 +1,36 @@
+"""Legacy EMS inputs and fixed parameters for the initial migration."""
+
+DOMAIN = "ems"
+OFFPEAK_WINDOW = "binary_sensor.ems_grid_offpeak_window"
+PV_WINDOW = "binary_sensor.ems_pv_hours_window"
+PV_POWER = "sensor.ss_pv_power"
+SUN = "sun.sun"
+BATTERY_SOC = "sensor.ss_battery_soc"
+GRID_CHARGE_SWITCH = "switch.ss_grid_charge_enabled"
+CHARGE_MODE = "select.ss_prog1_charge"
+CHARGE_CAPACITY = "number.ss_prog1_capacity"
+NIGHT_TARGET = "sensor.ems_battery_night_charge_today"
+EVN_SELECTOR = "select.daily_energy_evn"
+PV_TARIFF_LABEL = "has_pv_tariffs"
+SOLCAST_LAST_POLL = "sensor.solcast_pv_forecast_api_last_polled"
+
+NIGHT_TARGET_SOC = 90.0
+DAY_TARGET_SOC = 100.0
+MIN_SOC = 15.0
+FORECAST_FACTOR = 1.0
+FIXED_NIGHT_CAPACITY = 27.49
+CHARGING_EFFICIENCY = 0.92
+MAX_CHARGE_POWER = 5.0
+
+PV_ON_WATTS = 1000
+PV_OFF_WATTS = 800
+PV_POWER_DELAY = 300
+SUN_DELAY = 120
+SUN_ELEVATION = 10
+SUN_AZIMUTH_MIN = 100
+SUN_AZIMUTH_MAX = 270
+SOLCAST_MAX_CALLS = 5
+SOLCAST_OFFPEAK_INTERVAL = 90 * 60
+SOLCAST_PV_INTERVAL = 120 * 60
+SOLCAST_OFFPEAK_MIN_AGE = 95 * 60
+SOLCAST_PV_MIN_AGE = 125 * 60

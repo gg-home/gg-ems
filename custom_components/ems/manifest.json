@@ -1,0 +1,13 @@
+{
+  "domain": "ems",
+  "name": "EMS",
+  "codeowners": [
+    "@gg-home"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/gg-home/gg-ems",
+  "issue_tracker": "https://github.com/gg-home/gg-ems/issues",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "version": "0.1.0"
+}

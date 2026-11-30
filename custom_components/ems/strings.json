@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up EMS",
+        "description": "Complete the migration checklist in the repository first. Keep the historical compatibility package loaded and disable the five legacy EMS control automations before enabling this integration.",
+        "data": {
+          "migration_ready": "I have completed the migration checklist"
+        }
+      }
+    },
+    "error": {
+      "migration_required": "Complete the migration checklist before enabling EMS."
+    },
+    "abort": {
+      "already_configured": "EMS is already configured."
+    }
+  }
+}

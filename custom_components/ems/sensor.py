@@ -1,0 +1,187 @@
+"""Native, event-driven calculation sensors for EMS."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+import logging
+
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
+
+from . import calculations as calc
+from .const import (
+    BATTERY_SOC, DAY_TARGET_SOC, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
+    NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER,
+)
+from .readings import Readings
+
+_LOGGER = logging.getLogger(__name__)
+TOTAL_CAPACITY = "input_number.ems_battery_total_capacity_kwh"
+EMPTY_PERCENTAGE = "input_number.ems_battery_empty_percentage"
+USABLE = "sensor.ems_battery_usable_capacity"
+EXCLUDED = "sensor.ems_excluded_energy_yesterday"
+PRE_PV = "sensor.load_energy_non_pv_peek_pre_pv_7d_p90"
+YESTERDAY_PV = "sensor.load_energy_yesterday_pv_peek"
+FORECAST = "sensor.solcast_pv_forecast_forecast_today"
+PEAK_PRICE = "input_number.energy_price_peak"
+OFFPEAK_PRICE = "input_number.energy_price_offpeak"
+GRID_POWER = "sensor.ss_grid_ct_power"
+LOAD_POWER = "sensor.ss_load_power"
+NONESSENTIAL = "sensor.non_essentials_power"
+ESSENTIAL = "sensor.ems_essential_load_power"
+GRID_RATE = "sensor.ems_grid_cost_rate"
+REFERENCE_RATE = "sensor.ems_grid_reference_cost_rate"
+REQUIRED_NIGHT = "sensor.ems_required_night_energy"
+BATTERY_NEEDED = "sensor.ems_battery_energy_needed_today"
+ESSENTIAL_ESTIMATE = "sensor.essential_load_energy_pv_peek_7d_p90"
+ESSENTIAL_CONSUMED = "sensor.essential_load_energy_daily_pv_peek"
+ESSENTIAL_REMAINING = "sensor.ems_essential_energy_remaining_pv_peek"
+PV_REMAINING = "sensor.solcast_pv_forecast_forecast_remaining_today"
+EXCLUDED_SOURCES = (
+    "sensor.ecodan_heatpump_cooling_energy_consumption_yesterday",
+    "sensor.yard0_pool_heatpump_energy_yesterday",
+    "sensor.yard1_pool_pump_energy_yesterday",
+)
+PRICE_SOURCES = (PEAK_PRICE, OFFPEAK_PRICE, OFFPEAK_WINDOW)
+MEASUREMENT = SensorStateClass.MEASUREMENT
+
+
+@dataclass(frozen=True)
+class SensorSpec:
+    """Describe the inputs, calculation and metadata for a native sensor."""
+
+    key: str
+    name: str
+    unit: str
+    sources: tuple[str, ...]
+    calculate: Callable[[Readings], float]
+    device_class: SensorDeviceClass | None = None
+    state_class: SensorStateClass | None = None
+    icon: str | None = None
+
+    @property
+    def entity_id(self) -> str:
+        return f"sensor.ems_{self.key}"
+
+
+def tariff_price(readings: Readings) -> float:
+    """Use the same signed-power tariff selection as the legacy template."""
+    entity = PEAK_PRICE if readings.is_state(OFFPEAK_WINDOW, "off") else OFFPEAK_PRICE
+    return readings.number(entity)
+
+
+def night_target(readings: Readings) -> float:
+    """Calculate today's target using the approved fixed fallbacks."""
+    return calc.night_charge_target(
+        readings.number(USABLE),
+        readings.number(BATTERY_SOC),
+        readings.number(YESTERDAY_PV) - readings.number(EXCLUDED),
+        readings.number(PRE_PV),
+        readings.number(FORECAST),
+        NIGHT_TARGET_SOC,
+        FORECAST_FACTOR,
+        MIN_SOC,
+    )
+
+
+SENSORS = (
+    SensorSpec("excluded_energy_yesterday", "Excluded Energy Yesterday", "kWh",
+               EXCLUDED_SOURCES, lambda r: sum(r.number(e) for e in EXCLUDED_SOURCES)),
+    SensorSpec("battery_usable_capacity", "Battery Usable Capacity", "kWh",
+               (TOTAL_CAPACITY, EMPTY_PERCENTAGE),
+               lambda r: calc.usable_capacity(r.number(TOTAL_CAPACITY), r.number(EMPTY_PERCENTAGE))),
+    SensorSpec("battery_night_charge_today", "Battery Night Charge Today", "%",
+               (USABLE, BATTERY_SOC, YESTERDAY_PV, EXCLUDED, PRE_PV, FORECAST),
+               night_target, icon="mdi:battery-sync"),
+    SensorSpec("grid_cost_rate", "Grid Cost Rate", "€/h",
+               (GRID_POWER, *PRICE_SOURCES),
+               lambda r: r.number(GRID_POWER) / 1000 * tariff_price(r),
+               state_class=MEASUREMENT),
+    SensorSpec("grid_reference_cost_rate", "Grid Reference Cost Rate", "€/h",
+               (LOAD_POWER, *PRICE_SOURCES),
+               lambda r: r.number(LOAD_POWER) / 1000 * tariff_price(r),
+               state_class=MEASUREMENT),
+    SensorSpec("instant_savings_rate", "Instant Savings Rate", "€/h",
+               (REFERENCE_RATE, GRID_RATE),
+               lambda r: round(r.number(REFERENCE_RATE) - r.number(GRID_RATE), 10),
+               state_class=MEASUREMENT),
+    SensorSpec("required_night_energy", "Required Night Energy", "kWh",
+               (BATTERY_SOC, NIGHT_TARGET),
+               lambda r: calc.required_night_energy(r.number(BATTERY_SOC), r.number(NIGHT_TARGET))),
+    SensorSpec("required_charge_hours", "Required Charge Hours", "h",
+               (REQUIRED_NIGHT,), lambda r: calc.required_charge_hours(r.number(REQUIRED_NIGHT))),
+    SensorSpec("house_power", "House Power", "W",
+               (PV_POWER, GRID_POWER, "sensor.ss_battery_power"),
+               lambda r: r.number(PV_POWER) + r.number(GRID_POWER)
+               + max(r.number("sensor.ss_battery_power"), 0),
+               SensorDeviceClass.POWER, MEASUREMENT),
+    SensorSpec("battery_energy_needed_today", "Battery Energy Needed Today", "kWh",
+               (USABLE, BATTERY_SOC),
+               lambda r: calc.battery_energy_needed(r.number(USABLE), r.number(BATTERY_SOC), DAY_TARGET_SOC)),
+    SensorSpec("essential_load_power", "Essential Load Power", "W",
+               (LOAD_POWER, NONESSENTIAL),
+               lambda r: calc.essential_load(r.number(LOAD_POWER), r.number(NONESSENTIAL)),
+               SensorDeviceClass.POWER, MEASUREMENT),
+    SensorSpec("pv_surplus_power", "PV Surplus Power", "W",
+               (PV_POWER, ESSENTIAL), lambda r: max(r.number(PV_POWER) - r.number(ESSENTIAL), 0),
+               SensorDeviceClass.POWER, MEASUREMENT),
+    SensorSpec("pv_available_load_power", "PV Available Load Power", "W",
+               (PV_POWER, ESSENTIAL, NONESSENTIAL),
+               lambda r: round(r.number(PV_POWER) - r.number(ESSENTIAL) - r.number(NONESSENTIAL)),
+               SensorDeviceClass.POWER, MEASUREMENT),
+    SensorSpec("essential_energy_remaining_pv_peek", "Essential Energy Remaining PV Peak", "kWh",
+               (ESSENTIAL_ESTIMATE, ESSENTIAL_CONSUMED),
+               lambda r: round(max(r.number(ESSENTIAL_ESTIMATE) - r.number(ESSENTIAL_CONSUMED), 0), 2)),
+    SensorSpec("pv_discretionary_energy_remaining", "PV Discretionary Energy Remaining", "kWh",
+               (PV_REMAINING, ESSENTIAL_REMAINING, BATTERY_NEEDED),
+               lambda r: calc.discretionary_energy(
+                   r.number(PV_REMAINING), r.number(ESSENTIAL_REMAINING), r.number(BATTERY_NEEDED)),
+               state_class=MEASUREMENT),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Create the native EMS calculation entities."""
+    async_add_entities([EmsSensor(spec) for spec in SENSORS])
+
+
+class EmsSensor(SensorEntity):
+    """Calculate a sensor whenever one of its dependencies changes."""
+
+    _attr_should_poll = False
+
+    def __init__(self, spec: SensorSpec) -> None:
+        self._spec = spec
+        self.entity_id = spec.entity_id
+        self._attr_unique_id = f"ems_{spec.key}"
+        self._attr_name = f"EMS {spec.name}"
+        self._attr_native_unit_of_measurement = spec.unit
+        self._attr_device_class = spec.device_class
+        self._attr_state_class = spec.state_class
+        self._attr_icon = spec.icon
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_state_change_event(self.hass, self._spec.sources, self._source_changed)
+        )
+        self._recalculate()
+
+    @callback
+    def _source_changed(self, _event) -> None:
+        self._recalculate()
+        self.async_write_ha_state()
+
+    @callback
+    def _recalculate(self) -> None:
+        try:
+            self._attr_native_value = self._spec.calculate(Readings(self.hass))
+            self._attr_available = True
+        except (ArithmeticError, ValueError) as err:
+            self._attr_native_value = None
+            self._attr_available = False
+            _LOGGER.debug("Cannot calculate %s: %s", self.entity_id, err)
