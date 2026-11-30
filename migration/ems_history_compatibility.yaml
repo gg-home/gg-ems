@@ -1,0 +1,250 @@
+# Temporary migration compatibility package. Preserve existing entity IDs and unique IDs.
+# Replace the original package; do not load both. See docs/migration.md.
+
+recorder:
+  purge_keep_days: 7300
+  commit_interval: 5
+
+
+input_number:
+  ems_battery_total_capacity_kwh:
+    name: EMS Battery Total Capacity
+    min: 1
+    max: 100
+    mode: box
+    step: 0.01
+    unit_of_measurement: kWh
+    initial: 32.34
+
+  ems_battery_empty_percentage:
+    name: EMS Battery Empty Percentage
+    min: 0
+    max: 50
+    mode: box
+    step: 1
+    unit_of_measurement: "%"
+    initial: 15
+
+template:
+  - sensor:
+      - name: "Load Energy Yesterday non_pv_offpeek"
+        unique_id: load_energy_yesterday_non_pv_offpeek
+        unit_of_measurement: "kWh"
+        state: >
+          {{ state_attr('sensor.load_energy_daily_non_pv_offpeek', 'last_period') | float(0) }}
+
+      - name: "Load Energy Yesterday non_pv_peek"
+        unique_id: load_energy_yesterday_non_pv_peek
+        unit_of_measurement: "kWh"
+        state: >
+          {{ state_attr('sensor.load_energy_daily_non_pv_peek', 'last_period') | float(0) }}
+
+      - name: "Load Energy Yesterday non_pv_peek_pre_pv"
+        unique_id: load_energy_yesterday_non_pv_peek_pre_pv
+        unit_of_measurement: "kWh"
+        state: >
+          {{ state_attr('sensor.load_energy_daily_non_pv_peek_pre_pv', 'last_period') | float(0) }}
+
+      - name: "Load Energy Yesterday pv_peek"
+        unique_id: load_energy_yesterday_pv_peek
+        unit_of_measurement: "kWh"
+        state: >
+          {{ state_attr('sensor.load_energy_daily_pv_peek', 'last_period') | float(0) }}
+
+      - name: "Load Energy non_pv_peek_pre_pv 7d P90"
+        unique_id: load_energy_non_pv_peek_pre_pv_7d_p90
+        unit_of_measurement: "kWh"
+        state: >
+          {% set mean = states('sensor.load_energy_non_pv_peek_pre_pv_7d_mean') | float(0) %}
+          {% set max = states('sensor.load_energy_non_pv_peek_pre_pv_7d_max') | float(0) %}
+          {{ (mean * 0.7 + max * 0.3) | round(2) }}
+
+      - name: "Yard0 Pool Heatpump Energy Yesterday"
+        unique_id: yard0_pool_heatpump_energy_yesterday
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: measurement
+        state: >
+          {{ state_attr('sensor.yard0_pool_heatpump_energy_daily', 'last_period') | float(0) }}
+
+      - name: "Yard0 Pool Pump Energy Yesterday"
+        unique_id: yard1_pool_pump_energy_yesterday
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: measurement
+        state: >
+          {{ state_attr('sensor.yard1_pool_pump_energy_daily', 'last_period') | float(0) }}
+
+      - name: "Essential Load Energy Yesterday pv_peek"
+        unique_id: essential_load_energy_yesterday_pv_peek
+        unit_of_measurement: "kWh"
+        state: >
+          {{ state_attr('sensor.essential_load_energy_daily_pv_peek', 'last_period') | float(0) }}
+
+      - name: "Essential Load Energy pv_peek 7d P90"
+        unique_id: essential_load_energy_pv_peek_7d_p90
+        unit_of_measurement: "kWh"
+        state: >
+          {% set mean = states('sensor.essential_load_energy_pv_peek_7d_mean') | float(0) %}
+          {% set max = states('sensor.essential_load_energy_pv_peek_7d_max') | float(0) %}
+          {{ (mean * 0.7 + max * 0.3) | round(2) }}
+
+      - name: "Daily Grid Energy Cost"
+        unique_id: daily_grid_energy_cost
+        unit_of_measurement: "€"
+        device_class: monetary
+        state_class: total
+        state: >
+          {% set grid_energy_peak = states('sensor.daily_energy_evn_peak') | float(0) %}
+          {% set grid_energy_offpeak = states('sensor.daily_energy_evn_offpeak') | float(0) %}
+          {% set peak_price = states('input_number.energy_price_peak') | float(0) %}
+          {% set offpeak_price = states('input_number.energy_price_offpeak') | float(0) %}
+          {{ (grid_energy_peak * peak_price + grid_energy_offpeak * offpeak_price) | round(2) }}
+
+utility_meter:
+  pv_energy_production_daily:
+    unique_id: "pv_energy_production_daily"
+    source: sensor.ss_day_pv_energy
+    cycle: daily
+
+  yard0_pool_heatpump_energy_daily:
+    source: sensor.yard0_pool_heatpump_energy
+    cycle: daily
+
+  yard1_pool_pump_energy_daily:
+    source: sensor.yard1_pool_pump_energy
+    cycle: daily
+
+  # ==============================================================================
+  # 📆 Utility Meters – Daily Energy Reset
+  # ==============================================================================
+  load_energy_daily:
+    name: "Load Energy Daily"
+    unique_id: "load_energy_daily"
+    source: sensor.ss_total_load_energy
+    cycle: daily
+    tariffs:
+      - pv_peek
+      - pv_offpeek
+      - non_pv_peek
+      - non_pv_peek_pre_pv
+      - non_pv_offpeek
+
+  essential_load_energy_daily:
+    name: "Essential Load Energy Daily"
+    unique_id: essential_load_energy_daily
+    source: sensor.essential_load_energy
+    cycle: daily
+    tariffs:
+      - pv_peek
+      - pv_offpeek
+      - non_pv_peek
+      - non_pv_peek_pre_pv
+      - non_pv_offpeek
+
+  non_essential_load_energy_daily:
+    name: "Non-Essential Load Energy Daily"
+    unique_id: non_essential_load_energy_daily
+    source: sensor.non_essential_load_energy
+    cycle: daily
+    tariffs:
+      - pv_peek
+      - pv_offpeek
+      - non_pv_peek
+      - non_pv_peek_pre_pv
+      - non_pv_offpeek
+
+# ==============================================================================
+# 📊 Statistics Sensors
+# ==============================================================================
+sensor:
+  - platform: integration
+    source: sensor.ems_essential_load_power
+    name: Essential Load Energy
+    unique_id: essential_load_energy
+    unit_prefix: k
+    unit_time: h
+    round: 3
+    method: trapezoidal
+    max_sub_interval:
+      minutes: 1
+
+  - platform: integration
+    source: sensor.non_essentials_power
+    name: Non-Essential Load Energy
+    unique_id: non_essential_load_energy
+    unit_prefix: k
+    unit_time: h
+    round: 3
+    method: trapezoidal
+    max_sub_interval:
+      minutes: 1
+      
+  - platform: statistics
+    name: "Load Energy non_pv_peek_pre_pv 7d Max"
+    unique_id: load_energy_non_pv_peek_pre_pv_7d_max
+    entity_id: sensor.load_energy_yesterday_non_pv_peek_pre_pv
+    state_characteristic: value_max
+    max_age:
+      days: 7
+
+  - platform: statistics
+    name: "Load Energy non_pv_peek_pre_pv 7d Mean"
+    unique_id: load_energy_non_pv_peek_pre_pv_7d_mean
+    entity_id: sensor.load_energy_yesterday_non_pv_peek_pre_pv
+    state_characteristic: mean
+    max_age:
+      days: 7
+
+  - platform: statistics
+    name: "Essential Load Energy pv_peek 7d Max"
+    unique_id: essential_load_energy_pv_peek_7d_max
+    entity_id: sensor.essential_load_energy_yesterday_pv_peek
+    state_characteristic: value_max
+    max_age:
+      days: 7
+
+  - platform: statistics
+    name: "Essential Load Energy pv_peek 7d Mean"
+    unique_id: essential_load_energy_pv_peek_7d_mean
+    entity_id: sensor.essential_load_energy_yesterday_pv_peek
+    state_characteristic: mean
+    max_age:
+      days: 7
+
+  - platform: statistics
+    name: "Load Energy non_pv_peek_pre_pv 3d Max"
+    unique_id: load_energy_non_pv_peek_pre_pv_3d_max
+    entity_id: sensor.load_energy_yesterday_non_pv_peek_pre_pv
+    state_characteristic: value_max
+    max_age:
+      days: 3
+
+  - platform: statistics
+    name: "Load Energy pv_peek 3d Mean"
+    unique_id: load_energy_daily_pv_peek_3d_mean
+    entity_id: sensor.load_energy_daily_pv_peek
+    state_characteristic: mean
+    max_age:
+      days: 3
+
+  - platform: integration
+    source: sensor.ems_instant_savings_rate
+    name: EMS Energy Savings Lifetime
+    unique_id: ems_energy_savings_liefetime
+    method: left
+    round: 2
+
+  - platform: integration
+    source: sensor.ems_grid_cost_rate
+    name: EMS Grid Cost Lifetime
+    unique_id: ems_grid_cost_lifetime
+    method: left
+    round: 2
+
+  - platform: integration
+    source: sensor.ems_grid_reference_cost_rate
+    name: EMS Grid Reference Cost Lifetime
+    unique_id: ems_grid_reference_cost_lifetime
+    method: left
+    round: 2

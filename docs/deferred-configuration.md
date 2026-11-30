@@ -1,0 +1,42 @@
+# Deferred configuration / unresolved behavior
+
+This is a migration register, not a list of approved changes.
+
+| Parameter | Initial value / behavior |
+| --- | --- |
+| Target SOC for night calculation | 90% fallback; do not read batt_target_soc yet |
+| Target SOC for battery energy needed today | 100% fallback (different legacy default) |
+| Minimum SOC | 15% fallback |
+| Solar forecast factor | 1.0 fallback |
+| Total capacity | Existing input_number, initial 32.34 kWh, 1–100, step 0.01 |
+| Empty percentage | Existing input_number, initial 15%, 0–50, step 1 |
+| Required night energy capacity | Fixed 27.49 kWh, independent of configurable capacity |
+| **Charging efficiency** | **0.92 (92%); origin unknown and unverified. Must be explicitly reviewed before making configurable or changing.** |
+| Maximum charging power | 5 kW |
+| Grid tariff windows | Local winter 22:00–06:00, DST 23:00–07:00 |
+| Smart-charge window / interval | 00:00–06:00, every 30 minutes |
+| PV thresholds | >1000 W, <800 W |
+| PV power trigger duration | 5 minutes |
+| Sun elevation / azimuth | >=10°, 100°–270° |
+| Sun trigger duration | 2 minutes |
+| Historical estimate | 0.7 mean + 0.3 max (not a true P90); 7 days |
+| Other statistics | 3 days |
+| Integration intervals and methods | Essential/non-essential trapezoidal, 1-minute max sub-interval; cost integrators left |
+| Daily energy meter cycle | Daily; five legacy tariff names |
+| Solcast allocation | 5 per execution, 90 min off-peak / 120 min PV; previous polling age >95 / >125 min |
+| Recorder | Existing 7300 days, commit interval 5 seconds; not configured by native code |
+| PV tariff pre-PV definition | Non-PV peak with azimuth <180° |
+| Prices | Read existing input_number.energy_price_peak and input_number.energy_price_offpeak; 0 fallback as before |
+| External entities/services | Exact current IDs in source and compatibility package, including Solcast, ss MQTT, cooling/pool energy, nonessential power, EVN meters, has_pv_tariffs, and inverter controls |
+
+## Explicit decisions
+
+- Removed tomorrow's night charging estimate and unused season mode.
+- Inverter terminates charging at the written target SOC; no extra SOC condition.
+- Grid charging switch is switch.ss_grid_charge_enabled; only on during offpeak, off for unknown/unavailable/off.
+- Retain the fixed midnight–06:00 program 1 control window and signed grid cost; no export policy.
+- No discretionary load control yet.
+- Retain the original SOC arithmetic and conditional order, including the usable-capacity interpretation and possible out-of-range result. These are not approved for modification.
+- The special case mentioned previously is not yet specified.
+- Preserve the existing P90 formulas and statistical history in the compatibility package.
+- Existing outage notification remains outside the native component; thermostat sync is unrelated.

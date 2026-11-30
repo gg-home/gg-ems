@@ -1,0 +1,156 @@
+"""Native tariff and PV window entities."""
+
+from collections.abc import Callable
+from datetime import datetime
+
+from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import (
+    async_call_later, async_track_state_change_event, async_track_time_change,
+)
+from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
+
+from .calculations import is_offpeak, pv_window_state, sun_in_window
+from .const import (
+    OFFPEAK_WINDOW, PV_OFF_WATTS, PV_ON_WATTS, PV_POWER,
+    PV_POWER_DELAY, PV_WINDOW, SUN, SUN_DELAY,
+)
+from .readings import Readings
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
+    """Create the two EMS windows."""
+    async_add_entities([GridOffpeakWindow(), PvHoursWindow()])
+
+
+class GridOffpeakWindow(BinarySensorEntity):
+    """Calculate the active tariff using local time."""
+
+    _attr_name = "EMS Grid Offpeak Window"
+    _attr_unique_id = "ems_grid_offpeak_window"
+    _attr_should_poll = False
+    entity_id = OFFPEAK_WINDOW
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._attr_is_on = is_offpeak(dt_util.now())
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._tick, minute=range(60), second=0)
+        )
+
+    @property
+    def icon(self) -> str:
+        return "mdi:clock-night" if self.is_on else "mdi:clock-outline"
+
+    @callback
+    def _tick(self, now: datetime) -> None:
+        new_state = is_offpeak(dt_util.as_local(now))
+        if new_state != self.is_on:
+            self._attr_is_on = new_state
+            self.async_write_ha_state()
+
+
+class PvHoursWindow(BinarySensorEntity, RestoreEntity):
+    """Preserve independent trigger durations and asymmetric hysteresis."""
+
+    _attr_name = "EMS PV Hours Window"
+    _attr_unique_id = "ems_pv_hours_window"
+    _attr_should_poll = False
+    entity_id = PV_WINDOW
+
+    def __init__(self) -> None:
+        self._conditions: dict[str, bool] = {}
+        self._timers: dict[str, Callable[[], None]] = {}
+
+    def _inputs(self) -> tuple[float, float, float]:
+        readings = Readings(self.hass)
+        return (
+            readings.number(PV_POWER),
+            readings.attribute(SUN, "elevation"),
+            readings.attribute(SUN, "azimuth"),
+        )
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        previous = await self.async_get_last_state()
+        if previous is None:
+            previous = self.hass.states.get("binary_sensor.pv_hours_window")
+        power, elevation, azimuth = self._inputs()
+        valid_sun = sun_in_window(elevation, azimuth)
+        self._attr_is_on = (
+            previous.state == "on" if previous and previous.state in ("on", "off")
+            else pv_window_state(False, power, valid_sun)
+        )
+        self._set_attributes()
+        self.async_on_remove(self._cancel_timers)
+        self.async_on_remove(
+            async_track_state_change_event(self.hass, (PV_POWER, SUN), self._source_changed)
+        )
+        self._update_triggers()
+
+    @callback
+    def _cancel_timers(self) -> None:
+        for cancel in self._timers.values():
+            cancel()
+        self._timers.clear()
+
+    @callback
+    def _source_changed(self, _event) -> None:
+        self._update_triggers()
+
+    @callback
+    def _update_triggers(self) -> None:
+        power, elevation, azimuth = self._inputs()
+        valid_sun = sun_in_window(elevation, azimuth)
+        pv_state = self.hass.states.get(PV_POWER)
+        try:
+            float(pv_state.state if pv_state else None)
+            numeric_power = True
+        except (TypeError, ValueError):
+            numeric_power = False
+        conditions = {
+            "pv_high": (numeric_power and power > PV_ON_WATTS, PV_POWER_DELAY),
+            "pv_low": (numeric_power and power < PV_OFF_WATTS, PV_POWER_DELAY),
+            "sun_enter": (valid_sun, SUN_DELAY),
+            "sun_leave": (not valid_sun, SUN_DELAY),
+        }
+        for key, (active, delay) in conditions.items():
+            if active == self._conditions.get(key, False):
+                continue
+            self._conditions[key] = active
+            if cancel := self._timers.pop(key, None):
+                cancel()
+            if active:
+                self._timers[key] = async_call_later(
+                    self.hass, delay, self._timer_callback(key)
+                )
+
+    def _timer_callback(self, key: str) -> Callable[[datetime], None]:
+        @callback
+        def mature(_now: datetime) -> None:
+            self._timers.pop(key, None)
+            if not self._conditions.get(key):
+                return
+            power, elevation, azimuth = self._inputs()
+            self._attr_is_on = pv_window_state(
+                bool(self.is_on), power, sun_in_window(elevation, azimuth)
+            )
+            self._set_attributes()
+            self.async_write_ha_state()
+
+        return mature
+
+    @callback
+    def _set_attributes(self) -> None:
+        sun = self.hass.states.get(SUN)
+        pv = self.hass.states.get(PV_POWER)
+        self._attr_extra_state_attributes = {
+            "elevation": sun.attributes.get("elevation") if sun else None,
+            "azimuth": sun.attributes.get("azimuth") if sun else None,
+            "pv_power": pv.state if pv else "unknown",
+        }
