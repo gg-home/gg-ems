@@ -1,0 +1,316 @@
+- id: '1727290420152'
+  alias: EVN tariff switch
+  description: Switches utility meter tariff based on offpeak window.
+  triggers:
+  - event: start
+    trigger: homeassistant
+  - entity_id: binary_sensor.grid_offpeak_window
+    trigger: state
+  actions:
+  - variables:
+      tariff: "{% if is_state('binary_sensor.grid_offpeak_window', 'on') %}\n  offpeak\n{%
+        else %}\n  peak\n{% endif %}\n"
+  - target:
+      entity_id:
+      - select.daily_energy_evn
+    data:
+      option: '{{ tariff }}'
+    action: select.select_option
+  mode: single
+- id: '1759950833591'
+  alias: Battery smart charge
+  description: 'Enables grid charging during night hours until target SoC is reached,
+    stopping automatically after 06:00.
+
+    '
+  triggers:
+  - trigger: time_pattern
+    minutes: /30
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: time
+        after: 00:00:00
+        before: 06:00:00
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.ss_prog1_charge
+        data:
+          option: Allow Grid
+      - action: number.set_value
+        target:
+          entity_id: number.ss_prog1_capacity
+        data:
+          value: '{{ soc_target }}'
+      - action: system_log.write
+        data:
+          message: 'Grid charging ENABLED (SoC {{ soc_now }}% < target {{ soc_target
+            }}%). Time: {{ time_now }}'
+          level: info
+    default:
+    - action: select.select_option
+      target:
+        entity_id: select.ss_prog1_charge
+      data:
+        option: No Grid or Gen
+    - action: system_log.write
+      data:
+        message: 'Grid charging DISABLED (SoC {{ soc_now }}% >= target {{ soc_target
+          }}% or time >= 06:00). Time: {{ time_now }}'
+        level: info
+  mode: single
+  variables:
+    soc_now: '{{ states(''sensor.ss_battery_soc'')|float(0) }}'
+    soc_target: '{{ states(''sensor.battery_night_charge_today'')|float(0) | round(0)
+      }}'
+    time_now: '{{ now().strftime(''%H:%M'') }}'
+- id: '1760084440800'
+  alias: PV tariff selector
+  description: ''
+  triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id:
+    - binary_sensor.pv_hours_window
+    - binary_sensor.grid_offpeak_window
+  conditions: []
+  actions:
+  - variables:
+      pv: '{{ is_state(''binary_sensor.pv_hours_window'', ''on'') }}'
+      offpeak: '{{ is_state(''binary_sensor.grid_offpeak_window'', ''on'') }}'
+      azimuth: '{{ state_attr(''sun.sun'', ''azimuth'') | float(0) }}'
+      selected_tariff: "{% if not offpeak and not pv and azimuth < 180 %}\n  non_pv_peek_pre_pv\n{%
+        else %}\n  {% set key = (pv, offpeak) %}\n  {% set tariffs = {\n    (True,
+        False): 'pv_peek',\n    (False, False): 'non_pv_peek',\n    (True, True):
+        'pv_offpeek',\n    (False, True): 'non_pv_offpeek'\n  } %}\n  {{ tariffs.get(key,
+        'unknown') }}\n{% endif %}\n"
+  - target:
+      label_id: has_pv_tariffs
+    data:
+      option: '{{ selected_tariff }}'
+    action: select.select_option
+  mode: single
+- id: '1760786184490'
+  alias: Solcast Forecast Manual Updates (Offpeak + PV)
+  description: Calls solcast_solar.update_forecasts up to 10x per day (5x during offpeak
+    + 5x during PV hours)
+  triggers:
+  - entity_id: binary_sensor.grid_offpeak_window
+    to: 'on'
+    trigger: state
+  - entity_id: binary_sensor.pv_hours_window
+    to: 'on'
+    trigger: state
+  - trigger: homeassistant
+    event: start
+    enabled: true
+  actions:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{% set last = states(''sensor.solcast_pv_forecast_api_last_polled'')
+          %} {{ offpeak_active and last not in [''unknown'',''unavailable'',''none'']
+          and (as_timestamp(now()) - as_timestamp(last)) > 5700 }}
+
+          '
+      sequence:
+      - variables:
+          max_calls: 5
+          interval_hours: 1
+          interval_minutes: 30
+      - repeat:
+          count: '{{ max_calls }}'
+          sequence:
+          - action: solcast_solar.update_forecasts
+          - delay:
+              hours: '{{ interval_hours }}'
+              minutes: '{{ interval_minutes }}'
+          - choose:
+            - conditions:
+              - condition: state
+                entity_id: binary_sensor.grid_offpeak_window
+                state: 'off'
+              sequence:
+              - stop: Offpeak window ended, stopping Solcast updates.
+    - conditions:
+      - condition: template
+        value_template: '{% set last = states(''sensor.solcast_pv_forecast_api_last_polled'')
+          %} {{ pv_active and last not in [''unknown'',''unavailable'',''none''] and
+          (as_timestamp(now()) - as_timestamp(last)) > 7500 }}
+
+          '
+      sequence:
+      - variables:
+          max_calls: 5
+          interval_hours: 2
+          interval_minutes: 0
+      - repeat:
+          count: '{{ max_calls }}'
+          sequence:
+          - action: solcast_solar.update_forecasts
+          - delay:
+              hours: '{{ interval_hours }}'
+              minutes: '{{ interval_minutes }}'
+          - choose:
+            - conditions:
+              - condition: state
+                entity_id: binary_sensor.pv_hours_window
+                state: 'off'
+              sequence:
+              - stop: PV window ended, stopping Solcast updates.
+  mode: restart
+  variables:
+    offpeak_active: '{{ is_state(''binary_sensor.grid_offpeak_window'', ''on'') }}'
+    pv_active: '{{ is_state(''binary_sensor.pv_hours_window'', ''on'') }}'
+- id: '1761151913950'
+  alias: Battery Grid Charge only during offpeek
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id:
+    - binary_sensor.grid_offpeak_window
+  - trigger: homeassistant
+    event: start
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: binary_sensor.grid_offpeak_window
+        state: 'on'
+      sequence:
+      - type: turn_on
+        device_id: 73041dd3cea98bf5c143bbd4ae9f3e97
+        entity_id: c541c18ef50a9b7c596fe9d4d3c82016
+        domain: switch
+    - conditions:
+      - condition: state
+        entity_id: binary_sensor.grid_offpeak_window
+        state: 'off'
+      sequence:
+      - type: turn_off
+        device_id: 73041dd3cea98bf5c143bbd4ae9f3e97
+        entity_id: c541c18ef50a9b7c596fe9d4d3c82016
+        domain: switch
+    - conditions:
+      - condition: state
+        entity_id: binary_sensor.grid_offpeak_window
+        state: unavailable
+      sequence:
+      - type: turn_off
+        device_id: 73041dd3cea98bf5c143bbd4ae9f3e97
+        entity_id: c541c18ef50a9b7c596fe9d4d3c82016
+        domain: switch
+    - conditions:
+      - condition: state
+        entity_id: binary_sensor.grid_offpeak_window
+        state: unknown
+      sequence:
+      - type: turn_off
+        device_id: 73041dd3cea98bf5c143bbd4ae9f3e97
+        entity_id: c541c18ef50a9b7c596fe9d4d3c82016
+        domain: switch
+  mode: single
+- id: '1773865363446'
+  alias: EVN is down
+  description: ''
+  triggers:
+  - type: turned_off
+    device_id: 73041dd3cea98bf5c143bbd4ae9f3e97
+    entity_id: 33db0a76cc851595a3928f547758ddd2
+    domain: binary_sensor
+    trigger: device
+  - trigger: state
+    entity_id:
+    - binary_sensor.ss_grid_connected
+    to:
+    - 'off'
+  conditions: []
+  actions:
+  - action: notify.mobile_app_mynkow_s25
+    metadata: {}
+    data:
+      message: ⚠️ POWER OUTAGE – GRID DOWN
+      title: EMERGENCY
+      data:
+        data:
+          ttl: 0
+          priority: high
+          importance: max
+          channel: alarm_stream
+          visibility: public
+          sticky: true
+          persistent: true
+          full_screen_intent: true
+          vibrationPattern: 100,1000,100,1000,100,1000
+          volume: 10
+          tag: power_alert
+          media_stream: alarm_stream
+          tts_text: Warning. Power grid is down. Immediate action required.
+  - action: notify.mobile_app_sisi_s25
+    metadata: {}
+    data:
+      message: ⚠️ POWER OUTAGE – GRID DOWN
+      title: EMERGENCY
+      data:
+        data:
+          ttl: 0
+          priority: high
+          importance: max
+          channel: alarm_stream
+          visibility: public
+          sticky: true
+          persistent: true
+          full_screen_intent: true
+          vibrationPattern: 100,1000,100,1000,100,1000
+          volume: 10
+          tag: power_alert
+          media_stream: alarm_stream
+          tts_text: Warning. Power grid is down. Immediate action required.
+  - action: notify.persistent_notification
+    metadata: {}
+    data:
+      message: ⚠️ POWER OUTAGE – GRID DOWN
+      title: EMERGENCY
+  mode: single
+  description: Synchronizes the FTC thermostat with the master bedroom temperature
+    error.
+  triggers:
+  - trigger: state
+    entity_id: climate.master_bedroom
+    attribute: temperature
+  - trigger: state
+    entity_id: climate.master_bedroom
+    attribute: current_temperature
+  - trigger: state
+    entity_id: climate.ecodan_heatpump_zone_1_thermostat
+    attribute: current_temperature
+  conditions:
+  - condition: template
+    value_template: "{{ state_attr('climate.master_bedroom', 'temperature') is not
+      none\n   and state_attr('climate.master_bedroom', 'current_temperature') is
+      not none\n   and state_attr('climate.ecodan_heatpump_zone_1_thermostat', 'current_temperature')
+      is not none }}\n"
+  actions:
+  - variables:
+      room_target: '{{ state_attr(''climate.master_bedroom'', ''temperature'') | float
+        }}'
+      room_current: '{{ state_attr(''climate.master_bedroom'', ''current_temperature'')
+        | float }}'
+      ecodan_current: '{{ state_attr(''climate.ecodan_heatpump_zone_1_thermostat'',
+        ''current_temperature'') | float }}'
+  - variables:
+      temperature_delta: '{{ room_target | float - room_current | float }}'
+      ecodan_target: '{{ (((ecodan_current | float + temperature_delta | float) *
+        2) | round(0)) / 2 }}
+
+        '
+  - action: climate.set_temperature
+    target:
+      entity_id: climate.ecodan_heatpump_zone_1_thermostat
+    data:
+      temperature: '{{ ecodan_target | float }}'
+  mode: restart
