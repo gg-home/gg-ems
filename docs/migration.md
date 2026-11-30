@@ -37,10 +37,36 @@ Entity IDs above are the expected names from the legacy file, not an exported en
 2. Install the custom component files. Do not add the integration yet.
 3. Disable the existing **EVN tariff switch**, **Battery smart charge**, **PV tariff selector**, **Solcast Forecast Manual Updates (Offpeak + PV)** and **Battery Grid Charge only during offpeek** automations. Leave the actual EVN outage notification running. The trailing FTC thermostat fragment is not part of EMS. Do not import the malformed automation export.
 4. Replace only the original battery smart charge YAML package with [ems_history_compatibility.yaml](../migration/ems_history_compatibility.yaml), not both. Retain any other existing dependencies and recorder settings. Run HA configuration check, then restart. During the interval before native setup, retained integrators' new or replaced sources may temporarily be unavailable. Perform this outside charging transitions and monitor the inverter.
-5. If any stale template registry entries occupy native EMS entity IDs, resolve only the obsolete *calculation* entities after backup and review. Never remove, rename or recreate the history exceptions. The integration refuses to set up if the intended native IDs are occupied by other platforms. Review the list in `sensor.py` and the binary sensor IDs; native calculation entities use `sensor.ems_*` and windows use `binary_sensor.ems_*`. Do not rename these IDs yet because native dependencies and the compatibility package refer to them.
+5. If any stale template registry entries occupy native EMS entity IDs, resolve only the obsolete *calculation* entities after backup and review. Never remove, rename or recreate the history exceptions. The integration refuses to set up if the intended native IDs are occupied by other platforms. EMS reports all occupied native IDs in one setup error. See the complete reservation list below. Do not rename these IDs yet because native dependencies and the compatibility package refer to them.
 6. Add EMS in Devices & services and confirm the migration checklist. Verify no suffixes such as _2 were assigned. Check the two windows, tariff selectors, target SOC and all source readings before leaving the system unattended.
 7. Update external dashboards/automations referencing migrated legacy calculation IDs. The historical exceptions and external source IDs stay unchanged. Confirm the lifetime totals and previous-day data retain their values after a restart. Verify actual charging permission and program 1 commands during off-peak and peak periods, and verify Solcast polling.
 8. Roll back if any result differs unexpectedly: disable/remove the EMS entry first, restore the original package and five legacy automations, restart and verify inverter settings. Use the backup if any historical data was changed.
+
+## Native entity ID cleanup
+
+After replacing the old YAML package and restarting Home Assistant, open **Settings > Devices & services > Entities** and review all IDs in the EMS setup error together. Remove only obsolete legacy registry entries. If an entity is still being provided by another integration or YAML definition, resolve that source first; do not delete a working entity. If the error lists a renamed native EMS entity, restore its expected ID instead of deleting it.
+
+The following 17 entity IDs are reserved by native EMS. This is a reference list, not an instruction to delete all of them. IDs already owned by EMS and unoccupied IDs need no cleanup. Never delete any historical exception listed above.
+
+```text
+binary_sensor.ems_grid_offpeak_window
+binary_sensor.ems_pv_hours_window
+sensor.ems_excluded_energy_yesterday
+sensor.ems_battery_usable_capacity
+sensor.ems_battery_night_charge_today
+sensor.ems_grid_cost_rate
+sensor.ems_grid_reference_cost_rate
+sensor.ems_instant_savings_rate
+sensor.ems_required_night_energy
+sensor.ems_required_charge_hours
+sensor.ems_house_power
+sensor.ems_battery_energy_needed_today
+sensor.ems_essential_load_power
+sensor.ems_pv_surplus_power
+sensor.ems_pv_available_load_power
+sensor.ems_essential_energy_remaining_pv_peek
+sensor.ems_pv_discretionary_energy_remaining
+```
 
 ## Validation still required
 

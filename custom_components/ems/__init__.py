@@ -11,6 +11,7 @@ from .const import (
     OFFPEAK_WINDOW, PV_WINDOW,
 )
 from .controller import EmsController
+from .migration import entity_id_conflicts
 from .sensor import SENSORS
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -29,16 +30,14 @@ REQUIRED_MIGRATION_ENTITIES = (
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up native entities only after migration prerequisites exist."""
     registry = er.async_get(hass)
-    for entity_id in (OFFPEAK_WINDOW, PV_WINDOW, *(spec.entity_id for spec in SENSORS)):
-        domain, object_id = entity_id.split(".", 1)
-        registered_id = registry.async_get_entity_id(domain, DOMAIN, object_id)
-        if registered_id is not None and registered_id != entity_id:
-            raise ConfigEntryNotReady(f"Restore native entity ID {entity_id} (currently {registered_id})")
-        existing = registry.async_get(entity_id)
-        if (existing and existing.platform != DOMAIN) or (
-            existing is None and hass.states.get(entity_id) is not None
-        ):
-            raise ConfigEntryNotReady(f"Legacy entity ID still occupied: {entity_id}")
+    conflicts = entity_id_conflicts(
+        (OFFPEAK_WINDOW, PV_WINDOW, *(spec.entity_id for spec in SENSORS)),
+        registry,
+        hass.states,
+    )
+    if conflicts:
+        raise ConfigEntryNotReady(conflicts)
+
     missing = [e for e in REQUIRED_MIGRATION_ENTITIES if hass.states.get(e) is None]
     if missing:
         raise ConfigEntryNotReady("Missing migration entities: " + ", ".join(missing))
