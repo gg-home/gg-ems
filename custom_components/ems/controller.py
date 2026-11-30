@@ -83,6 +83,9 @@ class EmsController:
                 self.hass, (OFFPEAK_WINDOW, PV_WINDOW), self._window_changed
             ),
             async_track_time_change(self.hass, self._charge_tick, minute=[0, 30], second=0),
+            async_track_time_change(
+                self.hass, self._grid_permission_tick, hour=0, minute=5, second=0
+            ),
         ))
         self._run("evn_tariff", self._set_evn_tariff())
         self._run("pv_tariff", self._set_pv_tariff())
@@ -152,6 +155,12 @@ class EmsController:
             self._run("evn_tariff", self._set_evn_tariff())
             self._run("grid_permission", self._set_grid_permission())
         self._run("pv_tariff", self._set_pv_tariff())
+
+    @callback
+    def _grid_permission_tick(self, now: datetime) -> None:
+        """Reapply grid charging permission daily at 00:05 local time."""
+        _LOGGER.debug("Grid charge permission safeguard triggered at %s", now)
+        self._run("grid_permission", self._set_grid_permission())
 
     @callback
     def _charge_tick(self, now: datetime) -> None:
