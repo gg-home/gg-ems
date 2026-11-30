@@ -7,12 +7,13 @@ import logging
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import calculations as calc
 from .const import (
-    BATTERY_SOC, DAY_TARGET_SOC, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
+    ACTIVITY_ENTITY_ID, BATTERY_SOC, DAY_TARGET_SOC, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
     NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER,
 )
 from .readings import Readings
@@ -146,7 +147,19 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Create the native EMS calculation entities."""
-    async_add_entities([EmsSensor(spec) for spec in SENSORS])
+    async_add_entities([EmsActivitySensor(), *(EmsSensor(spec) for spec in SENSORS)])
+
+
+class EmsActivitySensor(SensorEntity):
+    """Stable entity used to filter EMS messages in Home Assistant Activity."""
+
+    entity_id = ACTIVITY_ENTITY_ID
+    _attr_unique_id = "ems_activity"
+    _attr_name = "EMS Activity"
+    _attr_icon = "mdi:timeline-text-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_should_poll = False
+    _attr_native_value = "Ready"
 
 
 class EmsSensor(SensorEntity):

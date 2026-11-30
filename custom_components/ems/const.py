@@ -1,6 +1,7 @@
 """Legacy EMS inputs and fixed parameters for the initial migration."""
 
 DOMAIN = "ems"
+ACTIVITY_ENTITY_ID = "sensor.ems_activity"
 OFFPEAK_WINDOW = "binary_sensor.ems_grid_offpeak_window"
 PV_WINDOW = "binary_sensor.ems_pv_hours_window"
 PV_POWER = "sensor.ss_pv_power"

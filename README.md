@@ -15,3 +15,37 @@ Install `custom_components/ems` in the Home Assistant configuration directory, o
 - [Legacy source](legacy/)
 
 The existing legacy files are retained unchanged. The first release requires validation against the running installation before replacing its controls.
+
+## EMS activity and troubleshooting
+
+Open Home Assistant **Activity** and filter by **EMS Activity** (`sensor.ems_activity`).
+The sensor is a stable timeline anchor, not a battery state sensor. Its state is
+`Ready`; the timestamped messages are in Activity. For a dedicated dashboard
+timeline, add an Activity card with:
+
+```yaml
+type: logbook
+title: EMS Activity
+entities:
+  - sensor.ems_activity
+hours_to_show: 168
+```
+
+Activity records significant completed service requests (EVN and PV tariff,
+grid charging permission, smart charging mode and target SOC, and Solcast
+updates), controller activation and failed automations. Repeated identical
+tariff, permission, mode and target decisions are suppressed in the timeline
+until the requested value changes or the controller is recreated. Each Solcast
+request and failure is retained individually. A completed service request
+does not confirm that the inverter physically started/stopped charging or that
+the forecast data changed. Verify actual equipment state separately.
+
+Activity requires Home Assistant Activity/Logbook and Recorder to be enabled,
+with `sensor.ems_activity` included in their filters. Retention is managed by
+Recorder. No separate database is created.
+
+For detailed troubleshooting, enable debug logging for EMS from its integration
+menu or configure `custom_components.ems` at DEBUG level in Home Assistant's
+logger. The logs show triggers, decisions, service parameters, completed
+service calls, skipped/restarted tasks, Solcast timing and failures with
+tracebacks. The control schedule, calculations and service calls are unchanged.

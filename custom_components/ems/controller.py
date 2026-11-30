@@ -6,14 +6,17 @@ from datetime import datetime
 import logging
 from typing import Any
 
+from homeassistant.components.logbook import async_log_entry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.util import dt as dt_util
 
+from .activity import EmsActivity
 from .calculations import is_smart_charge_window, pv_tariff
 from .const import (
-    BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE, EVN_SELECTOR, GRID_CHARGE_SWITCH,
+    ACTIVITY_ENTITY_ID, BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE, EVN_SELECTOR,
+    GRID_CHARGE_SWITCH,
     NIGHT_TARGET, OFFPEAK_WINDOW, PV_TARIFF_LABEL, PV_WINDOW, SOLCAST_LAST_POLL,
     SOLCAST_MAX_CALLS, SOLCAST_OFFPEAK_INTERVAL, SOLCAST_OFFPEAK_MIN_AGE,
     SOLCAST_PV_INTERVAL, SOLCAST_PV_MIN_AGE, SUN,
@@ -29,6 +32,11 @@ class EmsController:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self._readings = Readings(hass)
+        self._activity = EmsActivity(
+            lambda message: async_log_entry(
+                hass, "EMS Activity", message, entity_id=ACTIVITY_ENTITY_ID
+            )
+        )
         self._unsubscribers: list[Callable[[], None]] = []
         self._start_unsubscribe: Callable[[], None] | None = None
         self._ready_unsubscribe: Callable[[], None] | None = None
@@ -39,6 +47,7 @@ class EmsController:
     @callback
     def async_start(self) -> None:
         """Start after Home Assistant has finished loading entities."""
+        _LOGGER.debug("Starting EMS controller (HA running=%s)", self.hass.is_running)
         if self.hass.is_running:
             self._activate_when_ready()
         else:
@@ -54,6 +63,7 @@ class EmsController:
     @callback
     def _activate_when_ready(self, _event=None) -> None:
         if any(self.hass.states.get(e) is None for e in (OFFPEAK_WINDOW, PV_WINDOW)):
+            _LOGGER.debug("Waiting for EMS PV and offpeak window entities")
             if self._ready_unsubscribe is None:
                 self._ready_unsubscribe = async_track_state_change_event(
                     self.hass, (OFFPEAK_WINDOW, PV_WINDOW), self._activate_when_ready
@@ -69,6 +79,8 @@ class EmsController:
         if self._started:
             return
         self._started = True
+        _LOGGER.debug("EMS controller activated; registering automation listeners")
+        self._activity.publish("EMS controller activated")
         self._unsubscribers.extend((
             async_track_state_change_event(
                 self.hass, (OFFPEAK_WINDOW, PV_WINDOW), self._window_changed
@@ -82,6 +94,7 @@ class EmsController:
 
     async def async_stop(self) -> None:
         """Remove listeners and cancel in-flight automation tasks."""
+        _LOGGER.debug("Stopping EMS controller; cancelling pending automation tasks")
         self._started = False
         if self._start_unsubscribe is not None:
             self._start_unsubscribe()
@@ -106,9 +119,12 @@ class EmsController:
         previous = self._tasks.get(key)
         if previous and not previous.done():
             if not restart:
+                _LOGGER.debug("Skipping %s: previous execution still running", key)
                 work.close()
                 return
+            _LOGGER.debug("Restarting %s: cancelling previous execution", key)
             previous.cancel()
+        _LOGGER.debug("Starting EMS automation %s", key)
         # Forecast loops sleep for hours; they must not block HA startup.
         task = self.hass.async_create_background_task(work, f"ems_{key}")
         self._tasks[key] = task
@@ -119,82 +135,146 @@ class EmsController:
             self._pending_tasks.discard(completed)
             if self._tasks.get(key) is completed:
                 self._tasks.pop(key, None)
-            if not completed.cancelled() and (error := completed.exception()):
-                _LOGGER.error("EMS automation %s failed: %s", key, error)
+            if completed.cancelled():
+                _LOGGER.debug("EMS automation %s cancelled", key)
+            elif (error := completed.exception()) is not None:
+                _LOGGER.error(
+                    "EMS automation %s failed: %s", key, error,
+                    exc_info=(type(error), error, error.__traceback__),
+                )
+                self._activity.publish(f"{key.replace('_', ' ').capitalize()} failed: {error}")
+            else:
+                _LOGGER.debug("EMS automation %s completed", key)
 
         task.add_done_callback(finished)
 
     @callback
     def _window_changed(self, event) -> None:
         entity_id = event.data["entity_id"]
+        new, old = event.data.get("new_state"), event.data.get("old_state")
+        _LOGGER.debug(
+            "Window event %s: %s -> %s", entity_id,
+            old.state if old else None, new.state if new else None,
+        )
         if entity_id == OFFPEAK_WINDOW:
             self._run("evn_tariff", self._set_evn_tariff())
             self._run("grid_permission", self._set_grid_permission())
         self._run("pv_tariff", self._set_pv_tariff())
-        new, old = event.data.get("new_state"), event.data.get("old_state")
         if new and new.state == "on" and (old is None or old.state != "on"):
             self._run("solcast", self._update_solcast(), restart=True)
 
     @callback
     def _charge_tick(self, now: datetime) -> None:
+        _LOGGER.debug("Smart charge schedule triggered at %s", now)
         self._run("smart_charge", self._smart_charge(dt_util.as_local(now)))
 
     async def _call(self, domain: str, service: str, target: dict, data: dict | None = None) -> None:
+        _LOGGER.debug("Calling %s.%s target=%s data=%s", domain, service, target, data or {})
         await self.hass.services.async_call(
             domain, service, data or {}, blocking=True, target=target
         )
+        _LOGGER.debug("Service %s.%s completed for target=%s", domain, service, target)
 
     async def _set_evn_tariff(self) -> None:
         option = "offpeak" if self._readings.is_state(OFFPEAK_WINDOW, "on") else "peak"
+        previous = self.hass.states.get(EVN_SELECTOR)
+        _LOGGER.debug("EVN tariff decision: current=%s requested=%s", previous, option)
         await self._call("select", "select_option", {"entity_id": EVN_SELECTOR}, {"option": option})
+        self._activity.publish(f"EVN tariff change requested: {option}", key="evn_tariff", value=option)
 
     async def _set_pv_tariff(self) -> None:
-        option = pv_tariff(
-            self._readings.is_state(PV_WINDOW, "on"),
-            self._readings.is_state(OFFPEAK_WINDOW, "on"),
-            self._readings.attribute(SUN, "azimuth"),
+        pv = self._readings.is_state(PV_WINDOW, "on")
+        offpeak = self._readings.is_state(OFFPEAK_WINDOW, "on")
+        azimuth = self._readings.attribute(SUN, "azimuth")
+        option = pv_tariff(pv, offpeak, azimuth)
+        _LOGGER.debug(
+            "PV tariff decision: pv=%s offpeak=%s azimuth=%s requested=%s",
+            pv, offpeak, azimuth, option,
         )
         await self._call("select", "select_option", {"label_id": PV_TARIFF_LABEL}, {"option": option})
+        self._activity.publish(f"PV tariff change requested: {option}", key="pv_tariff", value=option)
 
     async def _set_grid_permission(self) -> None:
         # Unknown, unavailable and missing all fail closed, as requested.
         service = "turn_on" if self._readings.is_state(OFFPEAK_WINDOW, "on") else "turn_off"
+        previous = self.hass.states.get(GRID_CHARGE_SWITCH)
+        _LOGGER.debug("Grid charge permission: current=%s requested=%s", previous, service)
         await self._call("switch", service, {"entity_id": GRID_CHARGE_SWITCH})
+        permission = "enable" if service == "turn_on" else "disable"
+        self._activity.publish(
+            f"Grid charging permission: {permission} requested",
+            key="grid_permission", value=service,
+        )
 
     async def _smart_charge(self, now: datetime) -> None:
         current = self._readings.number(BATTERY_SOC)
         target = round(self._readings.number(NIGHT_TARGET))
-        if is_smart_charge_window(now):
+        active = is_smart_charge_window(now)
+        _LOGGER.debug(
+            "Smart charge decision: time=%s active=%s SOC=%s target=%s "
+            "SOC source=%s target source=%s grid permission=%s",
+            now, active, current, target, self.hass.states.get(BATTERY_SOC),
+            self.hass.states.get(NIGHT_TARGET), self.hass.states.get(GRID_CHARGE_SWITCH),
+        )
+        if active:
             await self._call("select", "select_option", {"entity_id": CHARGE_MODE},
                              {"option": "Allow Grid"})
+            self._activity.publish(
+                f"Battery grid charging requested (SOC {current:g}%)",
+                key="charge_mode", value="Allow Grid",
+            )
             await self._call("number", "set_value", {"entity_id": CHARGE_CAPACITY},
                              {"value": target})
+            self._activity.publish(
+                f"Battery charging target requested: {target}% (SOC {current:g}%)",
+                key="charge_target", value=target,
+            )
             _LOGGER.info("Grid charging ENABLED (SoC %s%%, target %s%%). Time: %s",
                          current, target, now.strftime("%H:%M"))
         else:
             await self._call("select", "select_option", {"entity_id": CHARGE_MODE},
                              {"option": "No Grid or Gen"})
+            self._activity.publish(
+                "Battery grid charging stop requested",
+                key="charge_mode", value="No Grid or Gen",
+            )
             _LOGGER.info("Grid charging DISABLED. Time: %s", now.strftime("%H:%M"))
 
     async def _update_solcast(self) -> None:
         last = self.hass.states.get(SOLCAST_LAST_POLL)
         if last is None:
+            _LOGGER.debug("Skipping Solcast: missing last poll entity %s", SOLCAST_LAST_POLL)
             return
         try:
             timestamp = dt_util.parse_datetime(last.state)
             if timestamp is None:
+                _LOGGER.debug("Skipping Solcast: invalid last poll timestamp %s", last.state)
                 return
             age = (dt_util.utcnow() - dt_util.as_utc(timestamp)).total_seconds()
         except (ValueError, TypeError):
+            _LOGGER.debug("Skipping Solcast: invalid last poll state %s", last.state)
             return
-        if self._readings.is_state(OFFPEAK_WINDOW, "on") and age > SOLCAST_OFFPEAK_MIN_AGE:
+        offpeak = self._readings.is_state(OFFPEAK_WINDOW, "on")
+        pv = self._readings.is_state(PV_WINDOW, "on")
+        _LOGGER.debug(
+            "Solcast decision: last poll age=%.0fs offpeak=%s pv=%s", age, offpeak, pv
+        )
+        if offpeak and age > SOLCAST_OFFPEAK_MIN_AGE:
             window, delay = OFFPEAK_WINDOW, SOLCAST_OFFPEAK_INTERVAL
-        elif self._readings.is_state(PV_WINDOW, "on") and age > SOLCAST_PV_MIN_AGE:
+        elif pv and age > SOLCAST_PV_MIN_AGE:
             window, delay = PV_WINDOW, SOLCAST_PV_INTERVAL
         else:
+            _LOGGER.debug("Skipping Solcast: no eligible window or minimum poll age not reached")
             return
-        for _ in range(SOLCAST_MAX_CALLS):
+        for index in range(SOLCAST_MAX_CALLS):
+            _LOGGER.debug(
+                "Calling Solcast update %s/%s (window=%s, interval=%ss)",
+                index + 1, SOLCAST_MAX_CALLS, window, delay,
+            )
             await self.hass.services.async_call("solcast_solar", "update_forecasts", blocking=True)
+            _LOGGER.debug("Solcast update service completed")
+            self._activity.publish(f"Solcast forecast update requested ({index + 1}/{SOLCAST_MAX_CALLS})")
             await asyncio.sleep(delay)
             if self._readings.is_state(window, "off"):
+                _LOGGER.debug("Stopping Solcast updates: %s is off", window)
                 return
