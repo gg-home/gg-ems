@@ -7,7 +7,8 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
-    CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, EVN_SELECTOR, GRID_CHARGE_SWITCH,
+    ACTIVITY_ENTITY_ID, CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, EVN_SELECTOR,
+    GRID_CHARGE_SWITCH,
     OFFPEAK_WINDOW, PV_WINDOW,
 )
 from .controller import EmsController
@@ -31,7 +32,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up native entities only after migration prerequisites exist."""
     registry = er.async_get(hass)
     conflicts = entity_id_conflicts(
-        (OFFPEAK_WINDOW, PV_WINDOW, *(spec.entity_id for spec in SENSORS)),
+        (ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, *(spec.entity_id for spec in SENSORS)),
         registry,
         hass.states,
     )
