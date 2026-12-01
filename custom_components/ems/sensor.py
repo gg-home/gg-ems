@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 import logging
+import math
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
@@ -14,7 +15,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from . import calculations as calc
 from .const import (
     ACTIVITY_ENTITY_ID, BATTERY_SOC, DAY_TARGET_SOC, ENERGY_INTEGRATORS, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
-    NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER,
+    NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER, YESTERDAY_SENSORS,
 )
 from .energy import energy_integrator
 from .meters import meter_sensors
@@ -26,7 +27,7 @@ EMPTY_PERCENTAGE = "input_number.ems_battery_empty_percentage"
 USABLE = "sensor.ems_battery_usable_capacity"
 EXCLUDED = "sensor.ems_excluded_energy_yesterday"
 PRE_PV = "sensor.load_energy_non_pv_peek_pre_pv_7d_p90"
-YESTERDAY_PV = "sensor.load_energy_yesterday_pv_peek"
+YESTERDAY_PV = "sensor.ems_load_energy_yesterday_pv_peek"
 FORECAST = "sensor.solcast_pv_forecast_forecast_today"
 PEAK_PRICE = "input_number.energy_price_peak"
 OFFPEAK_PRICE = "input_number.energy_price_offpeak"
@@ -89,7 +90,22 @@ def night_target(readings: Readings) -> float:
     )
 
 
+def last_period_energy(readings: Readings, source: str) -> float:
+    """Expose the actual previous period, never a zero for missing source data."""
+    value = readings.attribute(source, "last_period", default=math.nan)
+    if not math.isfinite(value):
+        raise ValueError(f"Previous-period energy unavailable: {source}")
+    return value
+
+
+def yesterday_calculation(source: str) -> Callable[[Readings], float]:
+    """Bind each template replacement to its own utility meter."""
+    return lambda readings: last_period_energy(readings, source)
+
+
 SENSORS = (
+    *(SensorSpec(spec.key, spec.name, "kWh", (spec.source,),
+                 yesterday_calculation(spec.source)) for spec in YESTERDAY_SENSORS),
     SensorSpec("excluded_energy_yesterday", "Excluded Energy Yesterday", "kWh",
                EXCLUDED_SOURCES, lambda r: sum(r.number(e) for e in EXCLUDED_SOURCES)),
     SensorSpec("battery_usable_capacity", "Battery Usable Capacity", "kWh",

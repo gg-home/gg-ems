@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 DOMAIN = "ems"
 ACTIVITY_ENTITY_ID = "sensor.ems_activity"
+SEASON_MODE_ENTITY_ID = "select.ems_season_mode"
+SEASON_MODES = ("Winter", "Summer")
 OFFPEAK_WINDOW = "binary_sensor.ems_grid_offpeak_window"
 PV_WINDOW = "binary_sensor.ems_pv_hours_window"
 PV_POWER = "sensor.ss_pv_power"
@@ -58,5 +60,46 @@ ENERGY_INTEGRATORS = (
     EnergyIntegratorSpec(
         "non_essential_load_energy", "EMS Non-Essential Load Energy",
         "sensor.non_essentials_power",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class YesterdayEnergySpec:
+    """Describe a previous-period load sensor and its original template identity."""
+
+    key: str
+    name: str
+    source: str
+
+    @property
+    def unique_id(self) -> str:
+        return f"ems_{self.key}"
+
+    @property
+    def entity_id(self) -> str:
+        return f"sensor.{self.unique_id}"
+
+
+YESTERDAY_SENSORS = (
+    YesterdayEnergySpec(
+        "load_energy_yesterday_non_pv_offpeek", "Load Energy Yesterday non_pv_offpeek",
+        "sensor.ems_load_energy_daily_non_pv_offpeek",
+    ),
+    YesterdayEnergySpec(
+        "load_energy_yesterday_non_pv_peek", "Load Energy Yesterday non_pv_peek",
+        "sensor.ems_load_energy_daily_non_pv_peek",
+    ),
+    YesterdayEnergySpec(
+        "load_energy_yesterday_non_pv_peek_pre_pv", "Load Energy Yesterday non_pv_peek_pre_pv",
+        "sensor.ems_load_energy_daily_non_pv_peek_pre_pv",
+    ),
+    YesterdayEnergySpec(
+        "load_energy_yesterday_pv_peek", "Load Energy Yesterday pv_peek",
+        "sensor.ems_load_energy_daily_pv_peek",
+    ),
+    YesterdayEnergySpec(
+        "essential_load_energy_yesterday_pv_peek", "Essential Load Energy Yesterday pv_peek",
+        "sensor.ems_essential_load_energy_daily_pv_peek",
     ),
 )

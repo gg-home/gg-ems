@@ -5,7 +5,10 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 from typing import TYPE_CHECKING
 
-from .const import DOMAIN, ENERGY_INTEGRATORS, EnergyIntegratorSpec
+from .const import (
+    DOMAIN, ENERGY_INTEGRATORS, YESTERDAY_SENSORS, EnergyIntegratorSpec,
+    YesterdayEnergySpec,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import StateMachine
@@ -113,3 +116,63 @@ def valid_energy_restore(data: Any, source: str) -> bool:
     except (InvalidOperation, TypeError, ValueError):
         return False
     return value.is_finite() and last_valid.is_finite()
+
+
+def yesterday_transfer_plan(
+    registry: "EntityRegistry", loaded_entities: Collection[str], entry_id: str
+) -> tuple[YesterdayEnergySpec, ...]:
+    """Validate identities of the five renamed, unloaded YAML templates."""
+    transfers = []
+    missing = []
+    errors = []
+    existing = False
+    for spec in YESTERDAY_SENSORS:
+        legacy_id = registry.async_get_entity_id("sensor", "template", spec.key)
+        native_id = registry.async_get_entity_id("sensor", DOMAIN, spec.unique_id)
+        if legacy_id is not None or native_id is not None:
+            existing = True
+        if legacy_id is not None:
+            legacy = registry.async_get(legacy_id)
+            if legacy_id != spec.entity_id:
+                errors.append(f"Rename {legacy_id} to {spec.entity_id} in Home Assistant")
+            elif (
+                legacy is None or legacy.platform != "template"
+                or legacy.unique_id != spec.key or legacy.config_entry_id is not None
+            ):
+                errors.append(f"{legacy_id} is not the expected YAML template sensor")
+            elif native_id is not None:
+                errors.append(f"Native EMS identity already exists: {native_id}")
+            elif legacy_id in loaded_entities:
+                errors.append(f"Remove the YAML template and restart: {legacy_id}")
+            else:
+                transfers.append(spec)
+        elif native_id is not None:
+            native = registry.async_get(native_id)
+            if (native_id != spec.entity_id or native is None
+                    or native.config_entry_id != entry_id):
+                errors.append(f"Unexpected EMS yesterday sensor identity: {native_id}")
+        else:
+            missing.append(spec.entity_id)
+
+    if existing and missing:
+        errors.append("Missing yesterday sensor registry entries: " + ", ".join(missing))
+    if errors:
+        raise ValueError("; ".join(errors))
+    return tuple(transfers)
+
+
+def legacy_yesterday_yaml_ids(config: Mapping[str, Any]) -> set[str]:
+    """Find only the five legacy yesterday templates in merged configuration."""
+    keys = {spec.key for spec in YESTERDAY_SENSORS}
+    return {
+        item["unique_id"]
+        for domain, blocks in config.items()
+        if isinstance(domain, str) and domain.split(" ", 1)[0] == "template"
+        and isinstance(blocks, list)
+        for block in blocks
+        if isinstance(block, Mapping) and isinstance(block.get("sensor"), list)
+        for item in block["sensor"]
+        if isinstance(item, Mapping)
+        and isinstance(item.get("unique_id"), str)
+        and item["unique_id"] in keys
+    }

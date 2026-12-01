@@ -10,11 +10,11 @@ from homeassistant.helpers.entity import entity_sources
 from .const import (
     ACTIVITY_ENTITY_ID, CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, ENERGY_INTEGRATORS, EVN_SELECTOR,
     GRID_CHARGE_SWITCH,
-    OFFPEAK_WINDOW, PV_WINDOW,
+    OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
 )
 from .controller import EmsController
 from .energy import async_transfer_energy_integrators
-from .migration import energy_transfer_plan, entity_id_conflicts
+from .migration import energy_transfer_plan, entity_id_conflicts, yesterday_transfer_plan
 from .meter_migration import meter_transfer_plan
 from .meter_specs import METER_ENTITIES
 from .meters import (
@@ -22,13 +22,13 @@ from .meters import (
     transfer_meter_entries, unregister_meter_groups,
 )
 from .sensor import SENSORS
+from .yesterday import async_prepare_yesterday_handover, transfer_yesterday_entries
 
 PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.BINARY_SENSOR]
 
 REQUIRED_MIGRATION_ENTITIES = (
     "input_number.ems_battery_total_capacity_kwh",
     "input_number.ems_battery_empty_percentage",
-    "sensor.load_energy_yesterday_pv_peek",
     "sensor.load_energy_non_pv_peek_pre_pv_7d_p90",
     "sensor.essential_load_energy_pv_peek_7d_p90",
     GRID_CHARGE_SWITCH, CHARGE_MODE, CHARGE_CAPACITY, EVN_SELECTOR,
@@ -41,13 +41,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         transfers = energy_transfer_plan(registry, entity_sources(hass))
         meter_transfers = meter_transfer_plan(registry, entity_sources(hass), entry.entry_id)
+        yesterday_transfers = yesterday_transfer_plan(registry, entity_sources(hass), entry.entry_id)
     except ValueError as err:
         raise ConfigEntryNotReady(str(err)) from err
-    transferring = {spec.entity_id for spec in (*transfers, *meter_transfers)}
+    transferring = {spec.entity_id for spec in (*transfers, *meter_transfers, *yesterday_transfers)}
     conflicts = entity_id_conflicts(
         (
-            ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW,
-            *(spec.entity_id for spec in SENSORS),
+            ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
+            *(spec.entity_id for spec in SENSORS if spec.entity_id not in transferring),
             *(spec.entity_id for spec in ENERGY_INTEGRATORS if spec.entity_id not in transferring),
             *(spec.entity_id for spec in METER_ENTITIES if spec.entity_id not in transferring),
         ),
@@ -62,10 +63,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady("Missing migration entities: " + ", ".join(missing))
 
     await async_prepare_meter_handover(hass, entry, meter_transfers)
+    await async_prepare_yesterday_handover(hass, entry, yesterday_transfers)
     await async_transfer_energy_integrators(hass, entry, transfers)
-    # No await points between the final meter preflight and its registry transfer
-    # when upgrading from the already migrated 0.1.4.
+    # Ownership changes are synchronous after the migration preflights.
     transfer_meter_entries(hass, entry, meter_transfers)
+    transfer_yesterday_entries(hass, entry, yesterday_transfers)
     register_meter_groups(hass)
 
     controller = EmsController(hass)

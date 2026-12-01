@@ -14,9 +14,10 @@ if "ems" not in sys.modules:
     ]
     sys.modules["ems"] = package
 
-from ems.const import ENERGY_INTEGRATORS
+from ems.const import ENERGY_INTEGRATORS, YESTERDAY_SENSORS, SEASON_MODES
 from ems.migration import (
     energy_transfer_plan, entity_id_conflicts, legacy_energy_yaml_ids, valid_energy_restore,
+    legacy_yesterday_yaml_ids, yesterday_transfer_plan,
 )
 
 
@@ -172,3 +173,80 @@ class EnergyTransferTests(unittest.TestCase):
         data.native_unit_of_measurement = "kWh"
         self.assertFalse(valid_energy_restore(data, "sensor.other"))
         self.assertFalse(valid_energy_restore(None, spec.source))
+
+
+class YesterdayTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.registry = Mock()
+        self.entries = {
+            spec.entity_id: SimpleNamespace(
+                platform="template", unique_id=spec.key, config_entry_id=None
+            )
+            for spec in YESTERDAY_SENSORS
+        }
+        self.registry.async_get.side_effect = self.entries.get
+        self.registry.async_get_entity_id.side_effect = self.lookup
+
+    def lookup(self, domain, platform, unique_id):
+        return next((
+            entity_id for entity_id, entry in self.entries.items()
+            if entity_id.startswith(f"{domain}.")
+            and entry.platform == platform and entry.unique_id == unique_id
+        ), None)
+
+    def test_exact_scope(self):
+        self.assertEqual(len(YESTERDAY_SENSORS), 5)
+        self.assertTrue(all("pool" not in spec.entity_id for spec in YESTERDAY_SENSORS))
+        self.assertTrue(all(spec.source.startswith("sensor.ems_") for spec in YESTERDAY_SENSORS))
+        self.assertEqual(SEASON_MODES, ("Winter", "Summer"))
+
+    def test_all_renamed_templates_eligible(self):
+        self.assertEqual(
+            yesterday_transfer_plan(self.registry, {}, "ems"), YESTERDAY_SENSORS
+        )
+        self.registry.async_remove.assert_not_called()
+        self.registry.async_update_entity_platform.assert_not_called()
+
+    def test_loaded_or_unrenamed_template_blocks_plan(self):
+        spec = YESTERDAY_SENSORS[0]
+        with self.assertRaisesRegex(ValueError, "Remove the YAML template"):
+            yesterday_transfer_plan(self.registry, {spec.entity_id}, "ems")
+        self.entries[f"sensor.{spec.key}"] = self.entries.pop(spec.entity_id)
+        with self.assertRaisesRegex(ValueError, "Rename"):
+            yesterday_transfer_plan(self.registry, {}, "ems")
+
+    def test_partial_or_duplicate_registry_rejected(self):
+        spec = YESTERDAY_SENSORS[0]
+        entry = self.entries.pop(spec.entity_id)
+        with self.assertRaisesRegex(ValueError, "Missing yesterday sensor registry"):
+            yesterday_transfer_plan(self.registry, {}, "ems")
+        self.entries[spec.entity_id] = entry
+        self.entries[spec.entity_id + "_2"] = SimpleNamespace(
+            platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+        )
+        with self.assertRaisesRegex(ValueError, "Native EMS identity already exists"):
+            yesterday_transfer_plan(self.registry, {}, "ems")
+
+    def test_ui_template_not_transferred(self):
+        self.entries[YESTERDAY_SENSORS[0].entity_id].config_entry_id = "helper"
+        with self.assertRaisesRegex(ValueError, "not the expected YAML"):
+            yesterday_transfer_plan(self.registry, {}, "ems")
+
+    def test_fresh_and_already_migrated_entries_not_transferred(self):
+        self.entries.clear()
+        self.assertEqual(yesterday_transfer_plan(self.registry, {}, "ems"), ())
+        for spec in YESTERDAY_SENSORS:
+            self.entries[spec.entity_id] = SimpleNamespace(
+                platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+            )
+        self.assertEqual(yesterday_transfer_plan(self.registry, {}, "ems"), ())
+
+    def test_legacy_yaml_detection_leaves_pool_and_estimates_untouched(self):
+        key = YESTERDAY_SENSORS[0].key
+        config = {"template": [{"sensor": [
+            {"unique_id": key},
+            {"unique_id": "yard0_pool_heatpump_energy_yesterday"},
+            {"unique_id": "load_energy_non_pv_peek_pre_pv_7d_p90"},
+        ]}]}
+        self.assertEqual(legacy_yesterday_yaml_ids(config), {key})
+        self.assertEqual(legacy_yesterday_yaml_ids({"template other": config["template"]}), {key})
