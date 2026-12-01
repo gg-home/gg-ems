@@ -15,9 +15,15 @@ from .const import (
 from .controller import EmsController
 from .energy import async_transfer_energy_integrators
 from .migration import energy_transfer_plan, entity_id_conflicts
+from .meter_migration import meter_transfer_plan
+from .meter_specs import METER_ENTITIES
+from .meters import (
+    async_prepare_meter_handover, register_meter_calibration, register_meter_groups,
+    transfer_meter_entries, unregister_meter_groups,
+)
 from .sensor import SENSORS
 
-PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.BINARY_SENSOR]
 
 REQUIRED_MIGRATION_ENTITIES = (
     "input_number.ems_battery_total_capacity_kwh",
@@ -25,7 +31,6 @@ REQUIRED_MIGRATION_ENTITIES = (
     "sensor.load_energy_yesterday_pv_peek",
     "sensor.load_energy_non_pv_peek_pre_pv_7d_p90",
     "sensor.essential_load_energy_pv_peek_7d_p90",
-    "sensor.essential_load_energy_daily_pv_peek",
     GRID_CHARGE_SWITCH, CHARGE_MODE, CHARGE_CAPACITY, EVN_SELECTOR,
 )
 
@@ -35,14 +40,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     registry = er.async_get(hass)
     try:
         transfers = energy_transfer_plan(registry, entity_sources(hass))
+        meter_transfers = meter_transfer_plan(registry, entity_sources(hass), entry.entry_id)
     except ValueError as err:
         raise ConfigEntryNotReady(str(err)) from err
-    transferring = {spec.entity_id for spec in transfers}
+    transferring = {spec.entity_id for spec in (*transfers, *meter_transfers)}
     conflicts = entity_id_conflicts(
         (
             ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW,
             *(spec.entity_id for spec in SENSORS),
             *(spec.entity_id for spec in ENERGY_INTEGRATORS if spec.entity_id not in transferring),
+            *(spec.entity_id for spec in METER_ENTITIES if spec.entity_id not in transferring),
         ),
         registry,
         hass.states,
@@ -54,11 +61,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if missing:
         raise ConfigEntryNotReady("Missing migration entities: " + ", ".join(missing))
 
+    await async_prepare_meter_handover(hass, entry, meter_transfers)
     await async_transfer_energy_integrators(hass, entry, transfers)
+    # No await points between the final meter preflight and its registry transfer
+    # when upgrading from the already migrated 0.1.4.
+    transfer_meter_entries(hass, entry, meter_transfers)
+    register_meter_groups(hass)
 
     controller = EmsController(hass)
     entry.runtime_data = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    register_meter_calibration(hass)
     controller.async_start()
     return True
 
@@ -70,4 +83,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         controller.async_start()
         return False
+    unregister_meter_groups(hass)
+    hass.services.async_remove(DOMAIN, "calibrate")
     return True

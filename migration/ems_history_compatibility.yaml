@@ -1,5 +1,6 @@
 # Temporary migration compatibility package. Preserve existing entity IDs and unique IDs.
-# EMS 0.1.4+: native energy integrators require the in-place registry handover.
+# EMS 0.1.5+: native energy integrators and four daily utility meter groups.
+# Follow docs/utility-meter-migration.md before applying this file.
 # Read docs/energy-integrator-migration.md before replacing this package.
 # Replace the original package; do not load both. See docs/migration.md.
 
@@ -32,26 +33,30 @@ template:
       - name: "Load Energy Yesterday non_pv_offpeek"
         unique_id: load_energy_yesterday_non_pv_offpeek
         unit_of_measurement: "kWh"
+        availability: "{{ state_attr('sensor.ems_load_energy_daily_non_pv_offpeek', 'last_period') is not none }}"
         state: >
-          {{ state_attr('sensor.load_energy_daily_non_pv_offpeek', 'last_period') | float(0) }}
+          {{ state_attr('sensor.ems_load_energy_daily_non_pv_offpeek', 'last_period') | float(0) }}
 
       - name: "Load Energy Yesterday non_pv_peek"
         unique_id: load_energy_yesterday_non_pv_peek
         unit_of_measurement: "kWh"
+        availability: "{{ state_attr('sensor.ems_load_energy_daily_non_pv_peek', 'last_period') is not none }}"
         state: >
-          {{ state_attr('sensor.load_energy_daily_non_pv_peek', 'last_period') | float(0) }}
+          {{ state_attr('sensor.ems_load_energy_daily_non_pv_peek', 'last_period') | float(0) }}
 
       - name: "Load Energy Yesterday non_pv_peek_pre_pv"
         unique_id: load_energy_yesterday_non_pv_peek_pre_pv
         unit_of_measurement: "kWh"
+        availability: "{{ state_attr('sensor.ems_load_energy_daily_non_pv_peek_pre_pv', 'last_period') is not none }}"
         state: >
-          {{ state_attr('sensor.load_energy_daily_non_pv_peek_pre_pv', 'last_period') | float(0) }}
+          {{ state_attr('sensor.ems_load_energy_daily_non_pv_peek_pre_pv', 'last_period') | float(0) }}
 
       - name: "Load Energy Yesterday pv_peek"
         unique_id: load_energy_yesterday_pv_peek
         unit_of_measurement: "kWh"
+        availability: "{{ state_attr('sensor.ems_load_energy_daily_pv_peek', 'last_period') is not none }}"
         state: >
-          {{ state_attr('sensor.load_energy_daily_pv_peek', 'last_period') | float(0) }}
+          {{ state_attr('sensor.ems_load_energy_daily_pv_peek', 'last_period') | float(0) }}
 
       - name: "Load Energy non_pv_peek_pre_pv 7d P90"
         unique_id: load_energy_non_pv_peek_pre_pv_7d_p90
@@ -80,8 +85,9 @@ template:
       - name: "Essential Load Energy Yesterday pv_peek"
         unique_id: essential_load_energy_yesterday_pv_peek
         unit_of_measurement: "kWh"
+        availability: "{{ state_attr('sensor.ems_essential_load_energy_daily_pv_peek', 'last_period') is not none }}"
         state: >
-          {{ state_attr('sensor.essential_load_energy_daily_pv_peek', 'last_period') | float(0) }}
+          {{ state_attr('sensor.ems_essential_load_energy_daily_pv_peek', 'last_period') | float(0) }}
 
       - name: "Essential Load Energy pv_peek 7d P90"
         unique_id: essential_load_energy_pv_peek_7d_p90
@@ -104,11 +110,6 @@ template:
           {{ (grid_energy_peak * peak_price + grid_energy_offpeak * offpeak_price) | round(2) }}
 
 utility_meter:
-  pv_energy_production_daily:
-    unique_id: "pv_energy_production_daily"
-    source: sensor.ss_day_pv_energy
-    cycle: daily
-
   yard0_pool_heatpump_energy_daily:
     source: sensor.yard0_pool_heatpump_energy
     cycle: daily
@@ -116,45 +117,6 @@ utility_meter:
   yard1_pool_pump_energy_daily:
     source: sensor.yard1_pool_pump_energy
     cycle: daily
-
-  # ==============================================================================
-  # 📆 Utility Meters – Daily Energy Reset
-  # ==============================================================================
-  load_energy_daily:
-    name: "Load Energy Daily"
-    unique_id: "load_energy_daily"
-    source: sensor.ss_total_load_energy
-    cycle: daily
-    tariffs:
-      - pv_peek
-      - pv_offpeek
-      - non_pv_peek
-      - non_pv_peek_pre_pv
-      - non_pv_offpeek
-
-  essential_load_energy_daily:
-    name: "Essential Load Energy Daily"
-    unique_id: essential_load_energy_daily
-    source: sensor.ems_essential_load_energy
-    cycle: daily
-    tariffs:
-      - pv_peek
-      - pv_offpeek
-      - non_pv_peek
-      - non_pv_peek_pre_pv
-      - non_pv_offpeek
-
-  non_essential_load_energy_daily:
-    name: "Non-Essential Load Energy Daily"
-    unique_id: non_essential_load_energy_daily
-    source: sensor.ems_non_essential_load_energy
-    cycle: daily
-    tariffs:
-      - pv_peek
-      - pv_offpeek
-      - non_pv_peek
-      - non_pv_peek_pre_pv
-      - non_pv_offpeek
 
 # ==============================================================================
 # 📊 Statistics Sensors
@@ -203,7 +165,7 @@ sensor:
   - platform: statistics
     name: "Load Energy pv_peek 3d Mean"
     unique_id: load_energy_daily_pv_peek_3d_mean
-    entity_id: sensor.load_energy_daily_pv_peek
+    entity_id: sensor.ems_load_energy_daily_pv_peek
     state_characteristic: mean
     max_age:
       days: 3

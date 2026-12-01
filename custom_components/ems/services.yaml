@@ -1,0 +1,17 @@
+calibrate:
+  name: Calibrate utility meter
+  description: Set the accumulated value of an EMS utility meter.
+  target:
+    entity:
+      integration: ems
+      domain: sensor
+  fields:
+    value:
+      name: Value
+      description: New accumulated energy in the meter's current unit.
+      required: true
+      selector:
+        number:
+          min: -1000000000
+          max: 1000000000
+          mode: box

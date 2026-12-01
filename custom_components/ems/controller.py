@@ -18,6 +18,7 @@ from .const import (
     ACTIVITY_ENTITY_ID, BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE, EVN_SELECTOR,
     GRID_CHARGE_SWITCH, NIGHT_TARGET, OFFPEAK_WINDOW, PV_TARIFF_LABEL, PV_WINDOW, SUN,
 )
+from .meter_specs import METER_SELECTORS
 from .readings import Readings
 
 _LOGGER = logging.getLogger(__name__)
@@ -190,7 +191,11 @@ class EmsController:
             "PV tariff decision: pv=%s offpeak=%s azimuth=%s requested=%s",
             pv, offpeak, azimuth, option,
         )
-        await self._call("select", "select_option", {"label_id": PV_TARIFF_LABEL}, {"option": option})
+        await self._call(
+            "select", "select_option",
+            {"label_id": PV_TARIFF_LABEL, "entity_id": list(METER_SELECTORS)},
+            {"option": option},
+        )
         self._activity.publish(f"PV tariff change requested: {option}", key="pv_tariff", value=option)
 
     async def _set_grid_permission(self) -> None:
