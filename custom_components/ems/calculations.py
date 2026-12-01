@@ -111,3 +111,10 @@ def discretionary_energy(forecast: float, essential: float, battery: float) -> f
 def weighted_energy_estimate(mean: float, maximum: float) -> float:
     """Preserve the legacy P90-named heuristic, not a statistical percentile."""
     return round(mean * 0.7 + maximum * 0.3, 2)
+
+
+def daily_grid_energy_cost(
+    peak_energy: float, offpeak_energy: float, peak_price: float, offpeak_price: float
+) -> float:
+    """Preserve the daily tariff-weighted monetary total."""
+    return round(peak_energy * peak_price + offpeak_energy * offpeak_price, 2)

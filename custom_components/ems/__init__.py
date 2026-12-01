@@ -11,12 +11,13 @@ from .const import (
     ACTIVITY_ENTITY_ID, CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, ENERGY_INTEGRATORS, EVN_SELECTOR,
     GRID_CHARGE_SWITCH,
     OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID, WEIGHTED_ESTIMATES,
+    DAILY_COST, FINANCIAL_INTEGRATORS,
 )
 from .controller import EmsController
-from .energy import async_transfer_energy_integrators
+from .energy import async_prepare_integrator_handover, transfer_integrator_entries
 from .migration import (
     energy_transfer_plan, entity_id_conflicts, yesterday_transfer_plan,
-    weighted_estimate_transfer_plan,
+    weighted_estimate_transfer_plan, financial_transfer_plan, daily_cost_transfer_plan,
 )
 from .meter_migration import meter_transfer_plan
 from .meter_specs import METER_ENTITIES
@@ -49,18 +50,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         yesterday_transfers = yesterday_transfer_plan(registry, entity_sources(hass), entry.entry_id)
         statistics_transfers = statistics_transfer_plan(registry, entity_sources(hass), entry.entry_id)
         estimate_transfers = weighted_estimate_transfer_plan(registry, entity_sources(hass), entry.entry_id)
+        financial_transfers = financial_transfer_plan(registry, entity_sources(hass), entry.entry_id)
+        daily_cost_transfers = daily_cost_transfer_plan(registry, entity_sources(hass), entry.entry_id)
     except ValueError as err:
         raise ConfigEntryNotReady(str(err)) from err
     transferring = {
         spec.entity_id for spec in (
-            *transfers, *meter_transfers, *yesterday_transfers, *statistics_transfers, *estimate_transfers
+            *transfers, *meter_transfers, *yesterday_transfers, *statistics_transfers,
+            *estimate_transfers, *financial_transfers, *daily_cost_transfers
         )
     }
     conflicts = entity_id_conflicts(
         (
             ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
             *(spec.entity_id for spec in SENSORS if spec.entity_id not in transferring),
-            *(spec.entity_id for spec in ENERGY_INTEGRATORS if spec.entity_id not in transferring),
+            *(spec.entity_id for spec in (*ENERGY_INTEGRATORS, *FINANCIAL_INTEGRATORS)
+              if spec.entity_id not in transferring),
             *(spec.entity_id for spec in METER_ENTITIES if spec.entity_id not in transferring),
             *(spec.entity_id for spec in STATISTICS_SENSORS if spec.entity_id not in transferring),
         ),
@@ -78,8 +83,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_prepare_yesterday_handover(hass, entry, yesterday_transfers)
     await async_prepare_statistics_handover(hass, entry, statistics_transfers)
     await async_prepare_template_handover(hass, entry, estimate_transfers, WEIGHTED_ESTIMATES, "P90")
-    await async_transfer_energy_integrators(hass, entry, transfers)
+    await async_prepare_template_handover(hass, entry, daily_cost_transfers, (DAILY_COST,), "daily cost")
+    await async_prepare_integrator_handover(hass, entry, financial_transfers, FINANCIAL_INTEGRATORS, "financial")
+    await async_prepare_integrator_handover(hass, entry, transfers, ENERGY_INTEGRATORS, "energy")
     # Ownership changes are synchronous after the migration preflights.
+    transfer_integrator_entries(hass, entry, transfers)
+    transfer_integrator_entries(hass, entry, financial_transfers)
+    transfer_template_entries(hass, entry, daily_cost_transfers, "daily cost")
     transfer_meter_entries(hass, entry, meter_transfers)
     transfer_yesterday_entries(hass, entry, yesterday_transfers)
     transfer_statistics_entries(hass, entry, statistics_transfers)

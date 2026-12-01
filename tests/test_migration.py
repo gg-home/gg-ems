@@ -14,11 +14,12 @@ if "ems" not in sys.modules:
     ]
     sys.modules["ems"] = package
 
-from ems.const import ENERGY_INTEGRATORS, YESTERDAY_SENSORS, SEASON_MODES, WEIGHTED_ESTIMATES
+from ems.const import ENERGY_INTEGRATORS, YESTERDAY_SENSORS, SEASON_MODES, WEIGHTED_ESTIMATES, FINANCIAL_INTEGRATORS, DAILY_COST
 from ems.migration import (
     energy_transfer_plan, entity_id_conflicts, legacy_energy_yaml_ids, valid_energy_restore,
     legacy_yesterday_yaml_ids, yesterday_transfer_plan,
     legacy_weighted_estimate_yaml_ids, weighted_estimate_transfer_plan,
+    financial_transfer_plan, daily_cost_transfer_plan,
 )
 
 
@@ -328,3 +329,92 @@ class WeightedEstimateTransferTests(unittest.TestCase):
             {"unique_id": "yard0_pool_heatpump_energy_yesterday"},
         ]}]}
         self.assertEqual(legacy_weighted_estimate_yaml_ids(config), {key})
+
+
+class FinancialTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.registry = Mock()
+        self.entries = {
+            spec.entity_id: SimpleNamespace(
+                platform="integration", unique_id=spec.legacy_unique_id, config_entry_id=None
+            )
+            for spec in FINANCIAL_INTEGRATORS
+        }
+        self.entries[DAILY_COST.entity_id] = SimpleNamespace(
+            platform="template", unique_id=DAILY_COST.key, config_entry_id=None
+        )
+        self.registry.async_get.side_effect = self.entries.get
+        self.registry.async_get_entity_id.side_effect = self.lookup
+
+    def lookup(self, domain, platform, unique_id):
+        return next((
+            entity_id for entity_id, entry in self.entries.items()
+            if entity_id.startswith(f"{domain}.")
+            and entry.platform == platform and entry.unique_id == unique_id
+        ), None)
+
+    def test_exact_legacy_settings(self):
+        self.assertEqual(len(FINANCIAL_INTEGRATORS), 3)
+        self.assertEqual(FINANCIAL_INTEGRATORS[0].legacy_unique_id, "ems_energy_savings_liefetime")
+        self.assertEqual(FINANCIAL_INTEGRATORS[0].unique_id, "ems_energy_savings_lifetime")
+        for spec in FINANCIAL_INTEGRATORS:
+            self.assertEqual(spec.method, "left")
+            self.assertEqual(spec.round_digits, 2)
+            self.assertIsNone(spec.unit_prefix)
+            self.assertIsNone(spec.max_sub_interval_minutes)
+            self.assertEqual(spec.unit, "€")
+        self.assertEqual(tuple(s.source for s in FINANCIAL_INTEGRATORS), (
+            "sensor.ems_instant_savings_rate", "sensor.ems_grid_cost_rate",
+            "sensor.ems_grid_reference_cost_rate",
+        ))
+        self.assertEqual(DAILY_COST.entity_id, "sensor.ems_daily_grid_energy_cost")
+
+    def test_eligible_entries_preserve_lifetime_ids(self):
+        self.assertEqual(financial_transfer_plan(self.registry, {}, "ems"), FINANCIAL_INTEGRATORS)
+        self.assertEqual(daily_cost_transfer_plan(self.registry, {}, "ems"), (DAILY_COST,))
+        self.registry.async_remove.assert_not_called()
+        self.registry.async_update_entity_platform.assert_not_called()
+
+    def test_loaded_partial_and_duplicate_counter_rejected(self):
+        spec = FINANCIAL_INTEGRATORS[0]
+        with self.assertRaisesRegex(ValueError, "Remove the YAML"):
+            financial_transfer_plan(self.registry, {spec.entity_id}, "ems")
+        old = self.entries.pop(spec.entity_id)
+        with self.assertRaisesRegex(ValueError, "Missing financial"):
+            financial_transfer_plan(self.registry, {}, "ems")
+        self.entries[spec.entity_id] = old
+        self.entries[spec.entity_id + "_2"] = SimpleNamespace(
+            platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+        )
+        with self.assertRaisesRegex(ValueError, "Native EMS identity already exists"):
+            financial_transfer_plan(self.registry, {}, "ems")
+
+    def test_fresh_and_completed_installation(self):
+        self.entries.clear()
+        self.assertEqual(financial_transfer_plan(self.registry, {}, "ems"), ())
+        for spec in FINANCIAL_INTEGRATORS:
+            self.entries[spec.entity_id] = SimpleNamespace(
+                platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+            )
+        self.assertEqual(financial_transfer_plan(self.registry, {}, "ems"), ())
+
+    def test_financial_yaml_and_restore_validation(self):
+        spec = FINANCIAL_INTEGRATORS[0]
+        config = {"sensor other": [
+            {"platform": "integration", "unique_id": spec.legacy_unique_id},
+            {"platform": "integration", "unique_id": ENERGY_INTEGRATORS[0].key},
+        ]}
+        self.assertEqual(legacy_energy_yaml_ids(config, FINANCIAL_INTEGRATORS), {spec.legacy_unique_id})
+        data = SimpleNamespace(native_unit_of_measurement="€", source_entity=spec.source,
+                               native_value="-12.34", last_valid_state="-12.34")
+        self.assertTrue(valid_energy_restore(data, spec.source, spec.unit))
+        self.assertFalse(valid_energy_restore(data, spec.source))
+        data.native_value = None
+        self.assertTrue(valid_energy_restore(data, spec.source, spec.unit))
+        data.last_valid_state = "Infinity"
+        self.assertFalse(valid_energy_restore(data, spec.source, spec.unit))
+
+    def test_daily_cost_rename_required(self):
+        self.entries["sensor.daily_grid_energy_cost"] = self.entries.pop(DAILY_COST.entity_id)
+        with self.assertRaisesRegex(ValueError, "Rename"):
+            daily_cost_transfer_plan(self.registry, {}, "ems")

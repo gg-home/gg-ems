@@ -1,5 +1,6 @@
 # Temporary migration compatibility package. Preserve existing entity IDs and unique IDs.
-# EMS 0.1.9+: native P90 weighted estimates, rolling statistics, yesterday sensors, daily meters and energy integrators.
+# EMS 0.1.10+: native financial sensors, weighted estimates, statistics, yesterday sensors and energy meters.
+# Follow docs/financial-sensors-migration.md before applying this file.
 # Follow docs/weighted-estimates-migration.md before applying this file.
 # Follow docs/statistics-migration.md before applying this file.
 # Follow docs/yesterday-sensor-migration.md before applying this file.
@@ -50,17 +51,6 @@ template:
         state: >
           {{ state_attr('sensor.yard1_pool_pump_energy_daily', 'last_period') | float(0) }}
 
-      - name: "Daily Grid Energy Cost"
-        unique_id: daily_grid_energy_cost
-        unit_of_measurement: "€"
-        device_class: monetary
-        state_class: total
-        state: >
-          {% set grid_energy_peak = states('sensor.daily_energy_evn_peak') | float(0) %}
-          {% set grid_energy_offpeak = states('sensor.daily_energy_evn_offpeak') | float(0) %}
-          {% set peak_price = states('input_number.energy_price_peak') | float(0) %}
-          {% set offpeak_price = states('input_number.energy_price_offpeak') | float(0) %}
-          {{ (grid_energy_peak * peak_price + grid_energy_offpeak * offpeak_price) | round(2) }}
 
 utility_meter:
   yard0_pool_heatpump_energy_daily:
@@ -70,28 +60,3 @@ utility_meter:
   yard1_pool_pump_energy_daily:
     source: sensor.yard1_pool_pump_energy
     cycle: daily
-
-# ==============================================================================
-# Lifetime financial integrators
-# ==============================================================================
-sensor:
-  - platform: integration
-    source: sensor.ems_instant_savings_rate
-    name: EMS Energy Savings Lifetime
-    unique_id: ems_energy_savings_liefetime
-    method: left
-    round: 2
-
-  - platform: integration
-    source: sensor.ems_grid_cost_rate
-    name: EMS Grid Cost Lifetime
-    unique_id: ems_grid_cost_lifetime
-    method: left
-    round: 2
-
-  - platform: integration
-    source: sensor.ems_grid_reference_cost_rate
-    name: EMS Grid Reference Cost Lifetime
-    unique_id: ems_grid_reference_cost_lifetime
-    method: left
-    round: 2
