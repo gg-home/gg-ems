@@ -24,27 +24,27 @@ class StatisticsSpec:
 
 STATISTICS_SENSORS = (
     StatisticsSpec(
-        "load_energy_non_pv_peek_pre_pv_7d_max", "EMS Load Energy non_pv_peek_pre_pv 7d Max",
-        "sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv", "value_max", 7,
+        "load_energy_non_pv_peak_pre_pv_7d_max", "EMS Load Energy Non-PV Peak Pre-PV 7d Max",
+        "sensor.ems_load_energy_yesterday_non_pv_peak_pre_pv", "value_max", 7,
     ),
     StatisticsSpec(
-        "load_energy_non_pv_peek_pre_pv_7d_mean", "EMS Load Energy non_pv_peek_pre_pv 7d Mean",
-        "sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv", "mean", 7,
+        "load_energy_non_pv_peak_pre_pv_7d_mean", "EMS Load Energy Non-PV Peak Pre-PV 7d Mean",
+        "sensor.ems_load_energy_yesterday_non_pv_peak_pre_pv", "mean", 7,
     ),
     StatisticsSpec(
-        "essential_load_energy_pv_peek_7d_max", "EMS Essential Load Energy pv_peek 7d Max",
-        "sensor.ems_essential_load_energy_yesterday_pv_peek", "value_max", 7,
+        "essential_load_energy_pv_peak_7d_max", "EMS Essential Load Energy PV Peak 7d Max",
+        "sensor.ems_essential_load_energy_yesterday_pv_peak", "value_max", 7,
     ),
     StatisticsSpec(
-        "essential_load_energy_pv_peek_7d_mean", "EMS Essential Load Energy pv_peek 7d Mean",
-        "sensor.ems_essential_load_energy_yesterday_pv_peek", "mean", 7,
+        "essential_load_energy_pv_peak_7d_mean", "EMS Essential Load Energy PV Peak 7d Mean",
+        "sensor.ems_essential_load_energy_yesterday_pv_peak", "mean", 7,
     ),
     StatisticsSpec(
-        "load_energy_non_pv_peek_pre_pv_3d_max", "EMS Load Energy non_pv_peek_pre_pv 3d Max",
-        "sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv", "value_max", 3,
+        "load_energy_non_pv_peak_pre_pv_3d_max", "EMS Load Energy Non-PV Peak Pre-PV 3d Max",
+        "sensor.ems_load_energy_yesterday_non_pv_peak_pre_pv", "value_max", 3,
     ),
     StatisticsSpec(
-        "load_energy_pv_peek_3d_mean", "EMS Load Energy pv_peek 3d Mean",
-        "sensor.ems_load_energy_daily_pv_peek", "mean", 3,
+        "load_energy_pv_peak_3d_mean", "EMS Load Energy PV Peak 3d Mean",
+        "sensor.ems_load_energy_daily_pv_peak", "mean", 3,
     ),
 )

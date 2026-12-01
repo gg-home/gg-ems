@@ -29,8 +29,8 @@ TOTAL_CAPACITY = "input_number.ems_battery_total_capacity_kwh"
 EMPTY_PERCENTAGE = "input_number.ems_battery_empty_percentage"
 USABLE = "sensor.ems_battery_usable_capacity"
 EXCLUDED = "sensor.ems_excluded_energy_yesterday"
-PRE_PV = "sensor.ems_load_energy_non_pv_peek_pre_pv_7d_p90"
-YESTERDAY_PV = "sensor.ems_load_energy_yesterday_pv_peek"
+PRE_PV = "sensor.ems_load_energy_non_pv_peak_pre_pv_7d_p90"
+YESTERDAY_PV = "sensor.ems_load_energy_yesterday_pv_peak"
 FORECAST = "sensor.solcast_pv_forecast_forecast_today"
 PEAK_PRICE = "input_number.energy_price_peak"
 OFFPEAK_PRICE = "input_number.energy_price_offpeak"
@@ -42,11 +42,11 @@ NONESSENTIAL = "sensor.non_essentials_power"
 ESSENTIAL = "sensor.ems_essential_load_power"
 GRID_RATE = "sensor.ems_grid_cost_rate"
 REFERENCE_RATE = "sensor.ems_grid_reference_cost_rate"
-REQUIRED_NIGHT = "sensor.ems_required_night_energy"
+REQUIRED_NIGHT = "sensor.ems_battery_night_charge_required_energy"
 BATTERY_NEEDED = "sensor.ems_battery_energy_needed_today"
-ESSENTIAL_ESTIMATE = "sensor.ems_essential_load_energy_pv_peek_7d_p90"
-ESSENTIAL_CONSUMED = "sensor.ems_essential_load_energy_daily_pv_peek"
-ESSENTIAL_REMAINING = "sensor.ems_essential_energy_remaining_pv_peek"
+ESSENTIAL_ESTIMATE = "sensor.ems_essential_load_energy_pv_peak_7d_p90"
+ESSENTIAL_CONSUMED = "sensor.ems_essential_load_energy_daily_pv_peak"
+ESSENTIAL_REMAINING = "sensor.ems_essential_energy_remaining_pv_peak"
 PV_REMAINING = "sensor.solcast_pv_forecast_forecast_remaining_today"
 EXCLUDED_SOURCES = (
     "sensor.ecodan_heatpump_cooling_energy_consumption_yesterday",
@@ -132,7 +132,7 @@ SENSORS = (
     SensorSpec("battery_usable_capacity", "Battery Usable Capacity", "kWh",
                (TOTAL_CAPACITY, EMPTY_PERCENTAGE),
                lambda r: calc.usable_capacity(r.number(TOTAL_CAPACITY), r.number(EMPTY_PERCENTAGE))),
-    SensorSpec("battery_night_charge_today", "Battery Night Charge Today", "%",
+    SensorSpec("battery_night_charge_target_soc", "Battery Night Charge Target SOC", "%",
                (USABLE, BATTERY_SOC, YESTERDAY_PV, EXCLUDED, PRE_PV, FORECAST),
                night_target, icon="mdi:battery-sync"),
     SensorSpec("grid_cost_rate", "Grid Cost Rate", "€/h",
@@ -147,11 +147,11 @@ SENSORS = (
                (REFERENCE_RATE, GRID_RATE),
                lambda r: round(r.number(REFERENCE_RATE) - r.number(GRID_RATE), 10),
                state_class=MEASUREMENT),
-    SensorSpec("required_night_energy", "Required Night Energy", "kWh",
+    SensorSpec("battery_night_charge_required_energy", "Battery Night Charge Required Energy", "kWh",
                (BATTERY_SOC, NIGHT_TARGET),
-               lambda r: calc.required_night_energy(r.number(BATTERY_SOC), r.number(NIGHT_TARGET))),
-    SensorSpec("required_charge_hours", "Required Charge Hours", "h",
-               (REQUIRED_NIGHT,), lambda r: calc.required_charge_hours(r.number(REQUIRED_NIGHT))),
+               lambda r: calc.battery_night_charge_required_energy(r.number(BATTERY_SOC), r.number(NIGHT_TARGET))),
+    SensorSpec("battery_night_charge_required_hours", "Battery Night Charge Required Hours", "h",
+               (REQUIRED_NIGHT,), lambda r: calc.battery_night_charge_required_hours(r.number(REQUIRED_NIGHT))),
     SensorSpec("house_power", "House Power", "W",
                (PV_POWER, GRID_POWER, "sensor.ss_battery_power"),
                lambda r: r.number(PV_POWER) + r.number(GRID_POWER)
@@ -171,7 +171,7 @@ SENSORS = (
                (PV_POWER, ESSENTIAL, NONESSENTIAL),
                lambda r: round(r.number(PV_POWER) - r.number(ESSENTIAL) - r.number(NONESSENTIAL)),
                SensorDeviceClass.POWER, MEASUREMENT),
-    SensorSpec("essential_energy_remaining_pv_peek", "Essential Energy Remaining PV Peak", "kWh",
+    SensorSpec("essential_energy_remaining_pv_peak", "Essential Energy Remaining PV Peak", "kWh",
                (ESSENTIAL_ESTIMATE, ESSENTIAL_CONSUMED),
                lambda r: round(max(r.number(ESSENTIAL_ESTIMATE) - r.number(ESSENTIAL_CONSUMED), 0), 2)),
     SensorSpec("pv_discretionary_energy_remaining", "PV Discretionary Energy Remaining", "kWh",

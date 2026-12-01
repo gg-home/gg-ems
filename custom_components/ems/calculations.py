@@ -46,13 +46,13 @@ def night_charge_target(
     return round(current_soc, 1)
 
 
-def required_night_energy(current_soc: float, target_soc: float) -> float:
+def battery_night_charge_required_energy(current_soc: float, target_soc: float) -> float:
     """Calculate required grid energy using fixed capacity and efficiency."""
     delta = (target_soc - current_soc) / 100
     return delta * FIXED_NIGHT_CAPACITY / CHARGING_EFFICIENCY if delta > 0 else 0
 
 
-def required_charge_hours(energy: float) -> float:
+def battery_night_charge_required_hours(energy: float) -> float:
     """Return the informational charging duration."""
     return energy / MAX_CHARGE_POWER
 
@@ -84,12 +84,12 @@ def pv_window_state(current: bool, power: float, sun_valid: bool) -> bool:
 def pv_tariff(pv: bool, offpeak: bool, azimuth: float) -> str:
     """Return the stable utility-meter tariff option."""
     if not offpeak and not pv and azimuth < 180:
-        return "non_pv_peek_pre_pv"
+        return "non_pv_peak_pre_pv"
     return {
-        (True, False): "pv_peek",
-        (False, False): "non_pv_peek",
-        (True, True): "pv_offpeek",
-        (False, True): "non_pv_offpeek",
+        (True, False): "pv_peak",
+        (False, False): "non_pv_peak",
+        (True, True): "pv_offpeak",
+        (False, True): "non_pv_offpeak",
     }[(pv, offpeak)]
 
 

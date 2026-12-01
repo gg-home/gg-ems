@@ -14,7 +14,7 @@ BATTERY_SOC = "sensor.ss_battery_soc"
 GRID_CHARGE_SWITCH = "switch.ss_grid_charge_enabled"
 CHARGE_MODE = "select.ss_prog1_charge"
 CHARGE_CAPACITY = "number.ss_prog1_capacity"
-NIGHT_TARGET = "sensor.ems_battery_night_charge_today"
+NIGHT_TARGET = "sensor.ems_battery_night_charge_target_soc"
 EVN_SELECTOR = "select.daily_energy_evn"
 PV_TARIFF_LABEL = "has_pv_tariffs"
 
@@ -87,24 +87,24 @@ class YesterdayEnergySpec:
 
 YESTERDAY_SENSORS = (
     YesterdayEnergySpec(
-        "load_energy_yesterday_non_pv_offpeek", "Load Energy Yesterday non_pv_offpeek",
-        "sensor.ems_load_energy_daily_non_pv_offpeek",
+        "load_energy_yesterday_non_pv_offpeak", "Load Energy Yesterday Non-PV Offpeak",
+        "sensor.ems_load_energy_daily_non_pv_offpeak",
     ),
     YesterdayEnergySpec(
-        "load_energy_yesterday_non_pv_peek", "Load Energy Yesterday non_pv_peek",
-        "sensor.ems_load_energy_daily_non_pv_peek",
+        "load_energy_yesterday_non_pv_peak", "Load Energy Yesterday Non-PV Peak",
+        "sensor.ems_load_energy_daily_non_pv_peak",
     ),
     YesterdayEnergySpec(
-        "load_energy_yesterday_non_pv_peek_pre_pv", "Load Energy Yesterday non_pv_peek_pre_pv",
-        "sensor.ems_load_energy_daily_non_pv_peek_pre_pv",
+        "load_energy_yesterday_non_pv_peak_pre_pv", "Load Energy Yesterday Non-PV Peak Pre-PV",
+        "sensor.ems_load_energy_daily_non_pv_peak_pre_pv",
     ),
     YesterdayEnergySpec(
-        "load_energy_yesterday_pv_peek", "Load Energy Yesterday pv_peek",
-        "sensor.ems_load_energy_daily_pv_peek",
+        "load_energy_yesterday_pv_peak", "Load Energy Yesterday PV Peak",
+        "sensor.ems_load_energy_daily_pv_peak",
     ),
     YesterdayEnergySpec(
-        "essential_load_energy_yesterday_pv_peek", "Essential Load Energy Yesterday pv_peek",
-        "sensor.ems_essential_load_energy_daily_pv_peek",
+        "essential_load_energy_yesterday_pv_peak", "Essential Load Energy Yesterday PV Peak",
+        "sensor.ems_essential_load_energy_daily_pv_peak",
     ),
 )
 
@@ -129,16 +129,16 @@ class WeightedEstimateSpec:
 
 WEIGHTED_ESTIMATES = (
     WeightedEstimateSpec(
-        "load_energy_non_pv_peek_pre_pv_7d_p90",
-        "Load Energy non_pv_peek_pre_pv 7d P90",
-        "sensor.ems_load_energy_non_pv_peek_pre_pv_7d_mean",
-        "sensor.ems_load_energy_non_pv_peek_pre_pv_7d_max",
+        "load_energy_non_pv_peak_pre_pv_7d_p90",
+        "Load Energy Non-PV Peak Pre-PV 7d P90",
+        "sensor.ems_load_energy_non_pv_peak_pre_pv_7d_mean",
+        "sensor.ems_load_energy_non_pv_peak_pre_pv_7d_max",
     ),
     WeightedEstimateSpec(
-        "essential_load_energy_pv_peek_7d_p90",
-        "Essential Load Energy pv_peek 7d P90",
-        "sensor.ems_essential_load_energy_pv_peek_7d_mean",
-        "sensor.ems_essential_load_energy_pv_peek_7d_max",
+        "essential_load_energy_pv_peak_7d_p90",
+        "Essential Load Energy PV Peak 7d P90",
+        "sensor.ems_essential_load_energy_pv_peak_7d_mean",
+        "sensor.ems_essential_load_energy_pv_peak_7d_max",
     ),
 )
 
@@ -169,8 +169,8 @@ FINANCIAL_INTEGRATORS = (
 class DailyCostSpec:
     """Identity of the daily grid cost sensor."""
 
-    key: str = "daily_grid_energy_cost"
-    name: str = "Daily Grid Energy Cost"
+    key: str = "grid_cost_daily"
+    name: str = "Grid Cost Daily"
 
     @property
     def unique_id(self) -> str:

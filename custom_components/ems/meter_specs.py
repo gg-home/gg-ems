@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 PV_TARIFFS = (
-    "pv_peek", "pv_offpeek", "non_pv_peek", "non_pv_peek_pre_pv", "non_pv_offpeek",
+    "pv_peak", "pv_offpeak", "non_pv_peak", "non_pv_peak_pre_pv", "non_pv_offpeak",
 )
 
 
@@ -40,7 +40,7 @@ class MeterEntitySpec:
 
 
 METERS = (
-    MeterSpec("pv_energy_production_daily", "EMS PV Energy Production Daily",
+    MeterSpec("pv_energy_daily", "EMS PV Energy Daily",
               "sensor.ss_day_pv_energy"),
     MeterSpec("load_energy_daily", "EMS Load Energy Daily",
               "sensor.ss_total_load_energy", PV_TARIFFS),
@@ -63,3 +63,12 @@ def meter_entities(meter: MeterSpec) -> tuple[MeterEntitySpec, ...]:
 
 METER_ENTITIES = tuple(entity for meter in METERS for entity in meter_entities(meter))
 METER_SELECTORS = tuple(meter.selector_id for meter in METERS if meter.tariffs)
+
+
+TARIFF_NAMES = {
+    "pv_peak": "PV Peak",
+    "pv_offpeak": "PV Offpeak",
+    "non_pv_peak": "Non-PV Peak",
+    "non_pv_peak_pre_pv": "Non-PV Peak Pre-PV",
+    "non_pv_offpeak": "Non-PV Offpeak",
+}
