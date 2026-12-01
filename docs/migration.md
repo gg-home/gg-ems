@@ -6,17 +6,15 @@ Do not create replacement counters with new entity IDs. Retain the Home Assistan
 
 No direct database edits are performed. The two load integrators have a narrowly scoped, in-place registry ownership transfer in 0.1.4; no other registry entries are automatically changed. The recorder history for renamed instantaneous calculation entities (as opposed to the retained counters and statistical inputs) is not automatically migrated. Keeping the same existing registry entries and statistic IDs is intended to preserve data, but restoration and historical continuity have not been tested against the production database. Do not rename or delete the entities below.
 
+From EMS 0.1.5, the four PV/load daily utility meter groups also use in-place registry ownership transfer. Follow [the utility meter cutover instructions](utility-meter-migration.md). Pool meters and their yesterday sensors are external to EMS and remain unchanged here until the operator moves them to a separate package.
+
 ### Exception register
 
 Each item/group is deferred until an explicit migration plan is approved.
 
 | Existing entity IDs / group | Reason |
 | --- | --- |
-| `sensor.pv_energy_production_daily` | Daily PV meter |
 | `sensor.yard0_pool_heatpump_energy_daily`, `sensor.yard1_pool_pump_energy_daily` | Daily pool meters |
-| `sensor.load_energy_daily_{pv_peek,pv_offpeek,non_pv_peek,non_pv_peek_pre_pv,non_pv_offpeek}`, `select.load_energy_daily` | Total load meter and tariff selector |
-| `sensor.essential_load_energy_daily_{pv_peek,pv_offpeek,non_pv_peek,non_pv_peek_pre_pv,non_pv_offpeek}`, `select.essential_load_energy_daily` | Essential load meter and tariff selector |
-| `sensor.non_essential_load_energy_daily_{pv_peek,pv_offpeek,non_pv_peek,non_pv_peek_pre_pv,non_pv_offpeek}`, `select.non_essential_load_energy_daily` | Non-essential load meter and tariff selector |
 | `sensor.load_energy_yesterday_non_pv_offpeek`, `sensor.load_energy_yesterday_non_pv_peek`, `sensor.load_energy_yesterday_non_pv_peek_pre_pv`, `sensor.load_energy_yesterday_pv_peek` | Yesterday meter attributes and statistical inputs |
 | `sensor.essential_load_energy_yesterday_pv_peek` | Essential yesterday sample |
 | `sensor.yard0_pool_heatpump_energy_yesterday`, `sensor.yard1_pool_pump_energy_yesterday` | Excluded-energy inputs; retain registry mapping (the legacy name of the latter says Yard0) |
@@ -70,6 +68,10 @@ sensor.ems_pv_discretionary_energy_remaining
 ## Load energy integrator migration (0.1.4)
 
 Follow [the phase-specific procedure](energy-integrator-migration.md) for the two accumulated load energy sensors. The daily meters retain their identity and configuration; only their source references change. On an installation already using EMS 0.1.3, the phase-specific procedure replaces the initial cutover checklist above.
+
+## Utility meter migration (0.1.5)
+
+The 16 daily energy sensors and three tariff selectors are now native EMS. See [the phase-specific procedure](utility-meter-migration.md); it supersedes the earlier checklists for this upgrade. No pool or EVN entity is included in this handover.
 
 ## Validation still required
 

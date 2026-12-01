@@ -12,6 +12,7 @@ Install `custom_components/ems` in the Home Assistant configuration directory, o
 
 - [Historical-data exceptions and migration checklist](docs/migration.md)
 - [EMS 0.1.4 load energy integrator handover](docs/energy-integrator-migration.md)
+- [EMS 0.1.5 utility meter handover](docs/utility-meter-migration.md)
 - [Deferred configuration and legacy behavior](docs/deferred-configuration.md)
 - [Legacy source](legacy/)
 

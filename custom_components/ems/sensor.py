@@ -17,6 +17,7 @@ from .const import (
     NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER,
 )
 from .energy import energy_integrator
+from .meters import meter_sensors
 from .readings import Readings
 
 _LOGGER = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ REFERENCE_RATE = "sensor.ems_grid_reference_cost_rate"
 REQUIRED_NIGHT = "sensor.ems_required_night_energy"
 BATTERY_NEEDED = "sensor.ems_battery_energy_needed_today"
 ESSENTIAL_ESTIMATE = "sensor.essential_load_energy_pv_peek_7d_p90"
-ESSENTIAL_CONSUMED = "sensor.essential_load_energy_daily_pv_peek"
+ESSENTIAL_CONSUMED = "sensor.ems_essential_load_energy_daily_pv_peek"
 ESSENTIAL_REMAINING = "sensor.ems_essential_energy_remaining_pv_peek"
 PV_REMAINING = "sensor.solcast_pv_forecast_forecast_remaining_today"
 EXCLUDED_SOURCES = (
@@ -152,6 +153,7 @@ async def async_setup_entry(
         EmsActivitySensor(),
         *(EmsSensor(spec) for spec in SENSORS),
         *(energy_integrator(spec) for spec in ENERGY_INTEGRATORS),
+        *meter_sensors(hass),
     ])
 
 
