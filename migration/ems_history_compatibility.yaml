@@ -1,4 +1,6 @@
 # Temporary migration compatibility package. Preserve existing entity IDs and unique IDs.
+# EMS 0.1.4+: native energy integrators require the in-place registry handover.
+# Read docs/energy-integrator-migration.md before replacing this package.
 # Replace the original package; do not load both. See docs/migration.md.
 
 recorder:
@@ -133,7 +135,7 @@ utility_meter:
   essential_load_energy_daily:
     name: "Essential Load Energy Daily"
     unique_id: essential_load_energy_daily
-    source: sensor.essential_load_energy
+    source: sensor.ems_essential_load_energy
     cycle: daily
     tariffs:
       - pv_peek
@@ -145,7 +147,7 @@ utility_meter:
   non_essential_load_energy_daily:
     name: "Non-Essential Load Energy Daily"
     unique_id: non_essential_load_energy_daily
-    source: sensor.non_essential_load_energy
+    source: sensor.ems_non_essential_load_energy
     cycle: daily
     tariffs:
       - pv_peek
@@ -158,28 +160,6 @@ utility_meter:
 # 📊 Statistics Sensors
 # ==============================================================================
 sensor:
-  - platform: integration
-    source: sensor.ems_essential_load_power
-    name: Essential Load Energy
-    unique_id: essential_load_energy
-    unit_prefix: k
-    unit_time: h
-    round: 3
-    method: trapezoidal
-    max_sub_interval:
-      minutes: 1
-
-  - platform: integration
-    source: sensor.non_essentials_power
-    name: Non-Essential Load Energy
-    unique_id: non_essential_load_energy
-    unit_prefix: k
-    unit_time: h
-    round: 3
-    method: trapezoidal
-    max_sub_interval:
-      minutes: 1
-      
   - platform: statistics
     name: "Load Energy non_pv_peek_pre_pv 7d Max"
     unique_id: load_energy_non_pv_peek_pre_pv_7d_max

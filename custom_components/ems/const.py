@@ -1,5 +1,7 @@
 """Legacy EMS inputs and fixed parameters for the initial migration."""
 
+from dataclasses import dataclass
+
 DOMAIN = "ems"
 ACTIVITY_ENTITY_ID = "sensor.ems_activity"
 OFFPEAK_WINDOW = "binary_sensor.ems_grid_offpeak_window"
@@ -29,3 +31,32 @@ SUN_DELAY = 120
 SUN_ELEVATION = 10
 SUN_AZIMUTH_MIN = 100
 SUN_AZIMUTH_MAX = 270
+
+
+@dataclass(frozen=True)
+class EnergyIntegratorSpec:
+    """Describe an accumulated energy sensor and its original YAML identity."""
+
+    key: str
+    name: str
+    source: str
+
+    @property
+    def unique_id(self) -> str:
+        return f"ems_{self.key}"
+
+    @property
+    def entity_id(self) -> str:
+        return f"sensor.{self.unique_id}"
+
+
+ENERGY_INTEGRATORS = (
+    EnergyIntegratorSpec(
+        "essential_load_energy", "EMS Essential Load Energy",
+        "sensor.ems_essential_load_power",
+    ),
+    EnergyIntegratorSpec(
+        "non_essential_load_energy", "EMS Non-Essential Load Energy",
+        "sensor.non_essentials_power",
+    ),
+)

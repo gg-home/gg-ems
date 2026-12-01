@@ -11,6 +11,7 @@ Read [the migration checklist](docs/migration.md) before enabling EMS. This inte
 Install `custom_components/ems` in the Home Assistant configuration directory, or add this repository in HACS as an Integration custom repository when the branch/version is available. Restart Home Assistant to load the custom integration, then add EMS in Settings > Devices & services. There is no entity mapping configuration in this version.
 
 - [Historical-data exceptions and migration checklist](docs/migration.md)
+- [EMS 0.1.4 load energy integrator handover](docs/energy-integrator-migration.md)
 - [Deferred configuration and legacy behavior](docs/deferred-configuration.md)
 - [Legacy source](legacy/)
 

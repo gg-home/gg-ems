@@ -5,14 +5,16 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.entity import entity_sources
 
 from .const import (
-    ACTIVITY_ENTITY_ID, CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, EVN_SELECTOR,
+    ACTIVITY_ENTITY_ID, CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, ENERGY_INTEGRATORS, EVN_SELECTOR,
     GRID_CHARGE_SWITCH,
     OFFPEAK_WINDOW, PV_WINDOW,
 )
 from .controller import EmsController
-from .migration import entity_id_conflicts
+from .energy import async_transfer_energy_integrators
+from .migration import energy_transfer_plan, entity_id_conflicts
 from .sensor import SENSORS
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -31,8 +33,17 @@ REQUIRED_MIGRATION_ENTITIES = (
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up native entities only after migration prerequisites exist."""
     registry = er.async_get(hass)
+    try:
+        transfers = energy_transfer_plan(registry, entity_sources(hass))
+    except ValueError as err:
+        raise ConfigEntryNotReady(str(err)) from err
+    transferring = {spec.entity_id for spec in transfers}
     conflicts = entity_id_conflicts(
-        (ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, *(spec.entity_id for spec in SENSORS)),
+        (
+            ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW,
+            *(spec.entity_id for spec in SENSORS),
+            *(spec.entity_id for spec in ENERGY_INTEGRATORS if spec.entity_id not in transferring),
+        ),
         registry,
         hass.states,
     )
@@ -42,6 +53,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     missing = [e for e in REQUIRED_MIGRATION_ENTITIES if hass.states.get(e) is None]
     if missing:
         raise ConfigEntryNotReady("Missing migration entities: " + ", ".join(missing))
+
+    await async_transfer_energy_integrators(hass, entry, transfers)
 
     controller = EmsController(hass)
     entry.runtime_data = controller

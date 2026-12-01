@@ -13,9 +13,10 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from . import calculations as calc
 from .const import (
-    ACTIVITY_ENTITY_ID, BATTERY_SOC, DAY_TARGET_SOC, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
+    ACTIVITY_ENTITY_ID, BATTERY_SOC, DAY_TARGET_SOC, ENERGY_INTEGRATORS, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
     NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER,
 )
+from .energy import energy_integrator
 from .readings import Readings
 
 _LOGGER = logging.getLogger(__name__)
@@ -146,8 +147,12 @@ SENSORS = (
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Create the native EMS calculation entities."""
-    async_add_entities([EmsActivitySensor(), *(EmsSensor(spec) for spec in SENSORS)])
+    """Create native EMS calculation and accumulated energy entities."""
+    async_add_entities([
+        EmsActivitySensor(),
+        *(EmsSensor(spec) for spec in SENSORS),
+        *(energy_integrator(spec) for spec in ENERGY_INTEGRATORS),
+    ])
 
 
 class EmsActivitySensor(SensorEntity):

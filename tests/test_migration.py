@@ -14,7 +14,10 @@ if "ems" not in sys.modules:
     ]
     sys.modules["ems"] = package
 
-from ems.migration import entity_id_conflicts
+from ems.const import ENERGY_INTEGRATORS
+from ems.migration import (
+    energy_transfer_plan, entity_id_conflicts, legacy_energy_yaml_ids, valid_energy_restore,
+)
 
 
 class EntityIdConflictTests(unittest.TestCase):
@@ -70,3 +73,102 @@ class EntityIdConflictTests(unittest.TestCase):
         self.assertIsNone(
             entity_id_conflicts(("sensor.ems_grid_cost_rate",), self.registry, self.states)
         )
+
+
+class EnergyTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.registry = Mock()
+        self.entries = {
+            spec.entity_id: SimpleNamespace(
+                platform="integration", unique_id=spec.key, config_entry_id=None
+            )
+            for spec in ENERGY_INTEGRATORS
+        }
+        self.registry.async_get.side_effect = self.entries.get
+        self.registry.async_get_entity_id.side_effect = self.lookup
+
+    def lookup(self, domain, platform, unique_id):
+        return next((
+            entity_id for entity_id, entry in self.entries.items()
+            if entity_id.startswith(f"{domain}.")
+            and entry.platform == platform and entry.unique_id == unique_id
+        ), None)
+
+    def test_both_renamed_legacy_entries_are_eligible(self):
+        self.assertEqual(energy_transfer_plan(self.registry, {}), ENERGY_INTEGRATORS)
+        self.registry.async_remove.assert_not_called()
+        self.registry.async_update_entity_platform.assert_not_called()
+
+    def test_active_entity_blocks_entire_plan(self):
+        with self.assertRaisesRegex(ValueError, "Remove the YAML definition"):
+            energy_transfer_plan(self.registry, {ENERGY_INTEGRATORS[1].entity_id})
+
+    def test_original_id_requires_rename(self):
+        spec = ENERGY_INTEGRATORS[0]
+        self.entries[f"sensor.{spec.key}"] = self.entries.pop(spec.entity_id)
+        with self.assertRaisesRegex(ValueError, "Rename"):
+            energy_transfer_plan(self.registry, {})
+
+    def test_ui_helper_not_transferred(self):
+        self.entries[ENERGY_INTEGRATORS[0].entity_id].config_entry_id = "helper"
+        with self.assertRaisesRegex(ValueError, "not the expected legacy"):
+            energy_transfer_plan(self.registry, {})
+
+    def test_duplicate_native_unique_id_rejected(self):
+        spec = ENERGY_INTEGRATORS[0]
+        self.entries[spec.entity_id + "_2"] = SimpleNamespace(
+            platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+        )
+        with self.assertRaisesRegex(ValueError, "Native EMS identity already exists"):
+            energy_transfer_plan(self.registry, {})
+
+    def test_new_and_already_migrated_entries_not_transferred(self):
+        self.entries.clear()
+        self.assertEqual(energy_transfer_plan(self.registry, {}), ())
+        for spec in ENERGY_INTEGRATORS:
+            self.entries[spec.entity_id] = SimpleNamespace(
+                platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+            )
+        self.assertEqual(energy_transfer_plan(self.registry, {}), ())
+
+    def test_yaml_check_includes_named_sensor_blocks_only_for_legacy_integrals(self):
+        config = {
+            "sensor": [{"platform": "integration", "unique_id": "essential_load_energy"}],
+            "sensor other": [
+                {"platform": "integration", "unique_id": "non_essential_load_energy"},
+                {"platform": "integration", "unique_id": "ems_grid_cost_lifetime"},
+                {"platform": "statistics", "unique_id": "essential_load_energy"},
+            ],
+        }
+        self.assertEqual(legacy_energy_yaml_ids(config), {
+            "essential_load_energy", "non_essential_load_energy"
+        })
+        self.assertEqual(legacy_energy_yaml_ids({"sensor": config["sensor other"][1:]}), set())
+
+    def test_valid_restore_accepts_zero_and_unavailable_with_last_valid_total(self):
+        spec = ENERGY_INTEGRATORS[0]
+        data = SimpleNamespace(
+            native_unit_of_measurement="kWh", source_entity=spec.source,
+            native_value=0, last_valid_state="0",
+        )
+        self.assertTrue(valid_energy_restore(data, spec.source))
+        data.native_value = None
+        data.last_valid_state = "1234.567"
+        self.assertTrue(valid_energy_restore(data, spec.source))
+
+    def test_invalid_restore_is_rejected(self):
+        spec = ENERGY_INTEGRATORS[0]
+        data = SimpleNamespace(
+            native_unit_of_measurement="kWh", source_entity=spec.source,
+            native_value="NaN", last_valid_state="12",
+        )
+        self.assertFalse(valid_energy_restore(data, spec.source))
+        data.native_value = "12"
+        data.last_valid_state = "Infinity"
+        self.assertFalse(valid_energy_restore(data, spec.source))
+        data.last_valid_state = "12"
+        data.native_unit_of_measurement = "Wh"
+        self.assertFalse(valid_energy_restore(data, spec.source))
+        data.native_unit_of_measurement = "kWh"
+        self.assertFalse(valid_energy_restore(data, "sensor.other"))
+        self.assertFalse(valid_energy_restore(None, spec.source))
