@@ -15,7 +15,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from . import calculations as calc
 from .const import (
     ACTIVITY_ENTITY_ID, BATTERY_SOC, DAY_TARGET_SOC, ENERGY_INTEGRATORS, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
-    NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER, YESTERDAY_SENSORS,
+    NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER, YESTERDAY_SENSORS, WEIGHTED_ESTIMATES,
 )
 from .energy import energy_integrator
 from .meters import meter_sensors
@@ -28,7 +28,7 @@ TOTAL_CAPACITY = "input_number.ems_battery_total_capacity_kwh"
 EMPTY_PERCENTAGE = "input_number.ems_battery_empty_percentage"
 USABLE = "sensor.ems_battery_usable_capacity"
 EXCLUDED = "sensor.ems_excluded_energy_yesterday"
-PRE_PV = "sensor.load_energy_non_pv_peek_pre_pv_7d_p90"
+PRE_PV = "sensor.ems_load_energy_non_pv_peek_pre_pv_7d_p90"
 YESTERDAY_PV = "sensor.ems_load_energy_yesterday_pv_peek"
 FORECAST = "sensor.solcast_pv_forecast_forecast_today"
 PEAK_PRICE = "input_number.energy_price_peak"
@@ -41,7 +41,7 @@ GRID_RATE = "sensor.ems_grid_cost_rate"
 REFERENCE_RATE = "sensor.ems_grid_reference_cost_rate"
 REQUIRED_NIGHT = "sensor.ems_required_night_energy"
 BATTERY_NEEDED = "sensor.ems_battery_energy_needed_today"
-ESSENTIAL_ESTIMATE = "sensor.essential_load_energy_pv_peek_7d_p90"
+ESSENTIAL_ESTIMATE = "sensor.ems_essential_load_energy_pv_peek_7d_p90"
 ESSENTIAL_CONSUMED = "sensor.ems_essential_load_energy_daily_pv_peek"
 ESSENTIAL_REMAINING = "sensor.ems_essential_energy_remaining_pv_peek"
 PV_REMAINING = "sensor.solcast_pv_forecast_forecast_remaining_today"
@@ -105,7 +105,17 @@ def yesterday_calculation(source: str) -> Callable[[Readings], float]:
     return lambda readings: last_period_energy(readings, source)
 
 
+def weighted_estimate_calculation(mean_source: str, max_source: str) -> Callable[[Readings], float]:
+    """Bind the legacy numeric fallbacks and formula to a pair of statistics."""
+    return lambda readings: calc.weighted_energy_estimate(
+        readings.number(mean_source), readings.number(max_source)
+    )
+
+
 SENSORS = (
+    *(SensorSpec(spec.key, spec.name, "kWh", (spec.mean_source, spec.max_source),
+                 weighted_estimate_calculation(spec.mean_source, spec.max_source))
+      for spec in WEIGHTED_ESTIMATES),
     *(SensorSpec(spec.key, spec.name, "kWh", (spec.source,),
                  yesterday_calculation(spec.source)) for spec in YESTERDAY_SENSORS),
     SensorSpec("excluded_energy_yesterday", "Excluded Energy Yesterday", "kWh",

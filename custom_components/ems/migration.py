@@ -3,11 +3,11 @@
 from collections.abc import Collection, Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from .const import (
     DOMAIN, ENERGY_INTEGRATORS, YESTERDAY_SENSORS, EnergyIntegratorSpec,
-    YesterdayEnergySpec,
+    YesterdayEnergySpec, WeightedEstimateSpec, WEIGHTED_ESTIMATES,
 )
 
 if TYPE_CHECKING:
@@ -118,15 +118,19 @@ def valid_energy_restore(data: Any, source: str) -> bool:
     return value.is_finite() and last_valid.is_finite()
 
 
-def yesterday_transfer_plan(
-    registry: "EntityRegistry", loaded_entities: Collection[str], entry_id: str
-) -> tuple[YesterdayEnergySpec, ...]:
-    """Validate identities of the five renamed, unloaded YAML templates."""
+TemplateSpec = TypeVar("TemplateSpec", YesterdayEnergySpec, WeightedEstimateSpec)
+
+
+def template_transfer_plan(
+    registry: "EntityRegistry", loaded_entities: Collection[str], entry_id: str,
+    specs: tuple[TemplateSpec, ...], group: str,
+) -> tuple[TemplateSpec, ...]:
+    """Validate identities of a specific group of renamed, unloaded YAML templates."""
     transfers = []
     missing = []
     errors = []
     existing = False
-    for spec in YESTERDAY_SENSORS:
+    for spec in specs:
         legacy_id = registry.async_get_entity_id("sensor", "template", spec.key)
         native_id = registry.async_get_entity_id("sensor", DOMAIN, spec.unique_id)
         if legacy_id is not None or native_id is not None:
@@ -150,20 +154,22 @@ def yesterday_transfer_plan(
             native = registry.async_get(native_id)
             if (native_id != spec.entity_id or native is None
                     or native.config_entry_id != entry_id):
-                errors.append(f"Unexpected EMS yesterday sensor identity: {native_id}")
+                errors.append(f"Unexpected EMS {group} sensor identity: {native_id}")
         else:
             missing.append(spec.entity_id)
 
     if existing and missing:
-        errors.append("Missing yesterday sensor registry entries: " + ", ".join(missing))
+        errors.append(f"Missing {group} sensor registry entries: " + ", ".join(missing))
     if errors:
         raise ValueError("; ".join(errors))
     return tuple(transfers)
 
 
-def legacy_yesterday_yaml_ids(config: Mapping[str, Any]) -> set[str]:
-    """Find only the five legacy yesterday templates in merged configuration."""
-    keys = {spec.key for spec in YESTERDAY_SENSORS}
+def legacy_template_yaml_ids(
+    config: Mapping[str, Any], specs: tuple[TemplateSpec, ...]
+) -> set[str]:
+    """Find only the requested legacy templates in merged configuration."""
+    keys = {spec.key for spec in specs}
     return {
         item["unique_id"]
         for domain, blocks in config.items()
@@ -176,3 +182,27 @@ def legacy_yesterday_yaml_ids(config: Mapping[str, Any]) -> set[str]:
         and isinstance(item.get("unique_id"), str)
         and item["unique_id"] in keys
     }
+
+
+def yesterday_transfer_plan(
+    registry: "EntityRegistry", loaded_entities: Collection[str], entry_id: str
+) -> tuple[YesterdayEnergySpec, ...]:
+    """Validate the five legacy yesterday templates."""
+    return template_transfer_plan(registry, loaded_entities, entry_id, YESTERDAY_SENSORS, "yesterday")
+
+
+def legacy_yesterday_yaml_ids(config: Mapping[str, Any]) -> set[str]:
+    """Find only the five yesterday templates."""
+    return legacy_template_yaml_ids(config, YESTERDAY_SENSORS)
+
+
+def weighted_estimate_transfer_plan(
+    registry: "EntityRegistry", loaded_entities: Collection[str], entry_id: str
+) -> tuple[WeightedEstimateSpec, ...]:
+    """Validate the two legacy weighted estimate templates."""
+    return template_transfer_plan(registry, loaded_entities, entry_id, WEIGHTED_ESTIMATES, "P90")
+
+
+def legacy_weighted_estimate_yaml_ids(config: Mapping[str, Any]) -> set[str]:
+    """Find only the two weighted estimate templates."""
+    return legacy_template_yaml_ids(config, WEIGHTED_ESTIMATES)

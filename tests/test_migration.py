@@ -14,10 +14,11 @@ if "ems" not in sys.modules:
     ]
     sys.modules["ems"] = package
 
-from ems.const import ENERGY_INTEGRATORS, YESTERDAY_SENSORS, SEASON_MODES
+from ems.const import ENERGY_INTEGRATORS, YESTERDAY_SENSORS, SEASON_MODES, WEIGHTED_ESTIMATES
 from ems.migration import (
     energy_transfer_plan, entity_id_conflicts, legacy_energy_yaml_ids, valid_energy_restore,
     legacy_yesterday_yaml_ids, yesterday_transfer_plan,
+    legacy_weighted_estimate_yaml_ids, weighted_estimate_transfer_plan,
 )
 
 
@@ -250,3 +251,80 @@ class YesterdayTransferTests(unittest.TestCase):
         ]}]}
         self.assertEqual(legacy_yesterday_yaml_ids(config), {key})
         self.assertEqual(legacy_yesterday_yaml_ids({"template other": config["template"]}), {key})
+
+
+class WeightedEstimateTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.registry = Mock()
+        self.entries = {
+            spec.entity_id: SimpleNamespace(
+                platform="template", unique_id=spec.key, config_entry_id=None
+            )
+            for spec in WEIGHTED_ESTIMATES
+        }
+        self.registry.async_get.side_effect = self.entries.get
+        self.registry.async_get_entity_id.side_effect = self.lookup
+
+    def lookup(self, domain, platform, unique_id):
+        return next((
+            entity_id for entity_id, entry in self.entries.items()
+            if entity_id.startswith(f"{domain}.")
+            and entry.platform == platform and entry.unique_id == unique_id
+        ), None)
+
+    def test_exact_sources_and_scope(self):
+        self.assertEqual(len(WEIGHTED_ESTIMATES), 2)
+        for spec in WEIGHTED_ESTIMATES:
+            self.assertEqual(spec.mean_source, spec.entity_id.replace("_p90", "_mean"))
+            self.assertEqual(spec.max_source, spec.entity_id.replace("_p90", "_max"))
+
+    def test_renamed_unloaded_templates_eligible(self):
+        self.assertEqual(
+            weighted_estimate_transfer_plan(self.registry, {}, "ems"), WEIGHTED_ESTIMATES
+        )
+        self.registry.async_remove.assert_not_called()
+        self.registry.async_update_entity_platform.assert_not_called()
+
+    def test_loaded_unrenamed_and_ui_helper_rejected(self):
+        spec = WEIGHTED_ESTIMATES[0]
+        with self.assertRaisesRegex(ValueError, "Remove the YAML template"):
+            weighted_estimate_transfer_plan(self.registry, {spec.entity_id}, "ems")
+        old_id = f"sensor.{spec.key}"
+        self.entries[old_id] = self.entries.pop(spec.entity_id)
+        with self.assertRaisesRegex(ValueError, "Rename"):
+            weighted_estimate_transfer_plan(self.registry, {}, "ems")
+        self.entries[spec.entity_id] = self.entries.pop(old_id)
+        self.entries[spec.entity_id].config_entry_id = "helper"
+        with self.assertRaisesRegex(ValueError, "not the expected YAML"):
+            weighted_estimate_transfer_plan(self.registry, {}, "ems")
+
+    def test_partial_or_duplicate_registry_rejected(self):
+        spec = WEIGHTED_ESTIMATES[0]
+        entry = self.entries.pop(spec.entity_id)
+        with self.assertRaisesRegex(ValueError, "Missing P90 sensor registry"):
+            weighted_estimate_transfer_plan(self.registry, {}, "ems")
+        self.entries[spec.entity_id] = entry
+        self.entries[spec.entity_id + "_2"] = SimpleNamespace(
+            platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+        )
+        with self.assertRaisesRegex(ValueError, "Native EMS identity already exists"):
+            weighted_estimate_transfer_plan(self.registry, {}, "ems")
+
+    def test_fresh_and_completed_installation(self):
+        self.entries.clear()
+        self.assertEqual(weighted_estimate_transfer_plan(self.registry, {}, "ems"), ())
+        for spec in WEIGHTED_ESTIMATES:
+            self.entries[spec.entity_id] = SimpleNamespace(
+                platform="ems", unique_id=spec.unique_id, config_entry_id="ems"
+            )
+        self.assertEqual(weighted_estimate_transfer_plan(self.registry, {}, "ems"), ())
+
+    def test_yaml_detection_only_includes_p90_templates(self):
+        key = WEIGHTED_ESTIMATES[0].key
+        config = {"template other": [{"sensor": [
+            {"unique_id": key},
+            {"unique_id": "daily_grid_energy_cost"},
+            {"unique_id": YESTERDAY_SENSORS[0].key},
+            {"unique_id": "yard0_pool_heatpump_energy_yesterday"},
+        ]}]}
+        self.assertEqual(legacy_weighted_estimate_yaml_ids(config), {key})
