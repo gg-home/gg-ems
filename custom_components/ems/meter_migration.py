@@ -66,13 +66,29 @@ def legacy_meter_yaml_keys(config: Mapping[str, Any]) -> set[str]:
 
 def valid_meter_restore(data: Any) -> bool:
     """Require the state fields the native UtilityMeterSensor restores."""
-    if (data is None or data.native_unit_of_measurement != "kWh"
-            or data.last_reset is None or data.status not in ("collecting", "paused")):
+    if (data is None or data.last_reset is None
+            or data.status not in ("collecting", "paused")):
         return False
     try:
-        values = [data.native_value, data.last_period]
+        current = Decimal(str(data.native_value))
+        previous = Decimal(str(data.last_period))
+        values = [current, previous]
         if data.last_valid_state is not None:
-            values.append(data.last_valid_state)
-        return all(Decimal(str(value)).is_finite() for value in values)
+            values.append(Decimal(str(data.last_valid_state)))
+        if not all(value.is_finite() for value in values):
+            return False
+        if data.native_unit_of_measurement == "kWh":
+            return True
+
+        # A tariff that has not collected energy can legitimately be paused
+        # at zero after a daily reset, without a source unit or last reading.
+        # Preserve its original payload; core derives the unit on collection.
+        return (
+            data.native_unit_of_measurement is None
+            and data.status == "paused"
+            and current == 0
+            and previous == 0
+            and data.last_valid_state is None
+        )
     except (InvalidOperation, TypeError, ValueError):
         return False

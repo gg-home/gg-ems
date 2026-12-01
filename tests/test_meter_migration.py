@@ -103,3 +103,33 @@ class MeterMigrationTests(unittest.TestCase):
         data.last_valid_state = "100"
         data.last_reset = None
         self.assertFalse(valid_meter_restore(data))
+
+
+    def test_paused_zero_tariff_without_unit_can_be_restored(self):
+        # Actual legacy pv_offpeek payload: no source has been collected.
+        data = SimpleNamespace(
+            native_unit_of_measurement=None, native_value=0,
+            last_period="0", last_reset=object(),
+            last_valid_state=None, status="paused",
+        )
+        self.assertTrue(valid_meter_restore(data))
+
+    def test_unitless_restore_is_not_a_general_bypass(self):
+        fields = dict(
+            native_unit_of_measurement=None, native_value=0,
+            last_period="0", last_reset=object(),
+            last_valid_state=None, status="paused",
+        )
+        for field, value in (
+            ("native_value", 1),
+            ("last_period", "1"),
+            ("last_valid_state", "0"),
+            ("status", "collecting"),
+            ("native_unit_of_measurement", "Wh"),
+            ("native_value", "NaN"),
+            ("last_reset", None),
+        ):
+            with self.subTest(field=field, value=value):
+                self.assertFalse(valid_meter_restore(
+                    SimpleNamespace(**(fields | {field: value}))
+                ))
