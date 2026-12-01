@@ -1,26 +1,31 @@
 # gg-ems — Energy Management System
 
-A native Home Assistant custom integration (domain `ems`) for optimizing grid and solar energy usage with predictive battery charging, Bulgarian peak/off-peak tariffs, consumption accounting and financial reporting.
+A native Home Assistant custom integration (domain `ems`) for optimizing grid
+and solar energy usage with predictive battery charging, Bulgarian peak/off-peak
+tariffs, consumption accounting and financial reporting.
 
-Version 0.1.0 is the initial migration of the working legacy implementation. It uses the existing ss MQTT and Solcast entities. It is **not yet a standalone installation**: the historical compatibility package is intentionally required to preserve existing utility meters, integrated totals and statistical history.
+EMS owns its calculation sensors, energy integrators, daily meters, rolling
+statistics, financial counters and season selector. It uses Home Assistant's
+existing Recorder and entity restoration mechanisms.
 
 ## Installation
 
-Read [the migration checklist](docs/migration.md) before enabling EMS. This integration writes to your inverter. Do not run its four control automations and the legacy equivalents simultaneously. EMS reads forecast sensor values but does not request forecast updates. Users manage Solcast updates externally using their preferred schedule or automation.
+Install `custom_components/ems` in the Home Assistant configuration directory,
+or add this repository in HACS as an Integration custom repository. Restart
+Home Assistant, then add EMS in Settings > Devices & services.
 
-Install `custom_components/ems` in the Home Assistant configuration directory, or add this repository in HACS as an Integration custom repository when the branch/version is available. Restart Home Assistant to load the custom integration, then add EMS in Settings > Devices & services. There is no entity mapping configuration in this version.
+Read [the current configuration requirements](docs/configuration.md) before
+enabling EMS. External entity IDs and most parameters are fixed for now.
+EMS writes to your inverter and tariff selectors; do not run another
+controller for the same equipment. Forecast updates are managed externally.
 
-- [Historical-data exceptions and migration checklist](docs/migration.md)
-- [EMS 0.1.4 load energy integrator handover](docs/energy-integrator-migration.md)
-- [EMS 0.1.5 utility meter handover](docs/utility-meter-migration.md)
-- [EMS 0.1.7 yesterday sensors and season mode](docs/yesterday-sensor-migration.md)
-- [EMS 0.1.8 rolling statistics handover](docs/statistics-migration.md)
-- [EMS 0.1.9 weighted estimate handover](docs/weighted-estimates-migration.md)
-- [EMS 0.1.10 financial sensor handover](docs/financial-sensors-migration.md)
-- [Deferred configuration and legacy behavior](docs/deferred-configuration.md)
-- [Legacy source](legacy/)
+For an existing native EMS installation, update the integration files and restart.
+Keep the existing EMS configuration entry and entities, and back up Recorder
+and Home Assistant configuration before upgrading. No sensor YAML package
+or entity ownership transfer is required for native EMS entities.
 
-The existing legacy files are retained unchanged. The first release requires validation against the running installation before replacing its controls.
+- [Configuration and external dependencies](docs/configuration.md)
+- [Operating parameters and deferred configuration](docs/deferred-configuration.md)
 
 ## EMS activity and troubleshooting
 
@@ -52,5 +57,4 @@ Recorder. No separate database is created.
 For detailed troubleshooting, enable debug logging for EMS from its integration
 menu or configure `custom_components.ems` at DEBUG level in Home Assistant's
 logger. The logs show triggers, decisions, service parameters, completed
-service calls, skipped tasks and failures with tracebacks. The remaining
-control schedules, calculations and service calls are unchanged.
+service calls, skipped tasks and failures with tracebacks. Control schedules, calculations and service calls are logged at the appropriate levels.

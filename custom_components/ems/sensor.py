@@ -76,7 +76,7 @@ class SensorSpec:
 
 
 def tariff_price(readings: Readings) -> float:
-    """Use the same signed-power tariff selection as the legacy template."""
+    """Select the tariff price for signed-power accounting."""
     entity = PEAK_PRICE if readings.is_state(OFFPEAK_WINDOW, "off") else OFFPEAK_PRICE
     return readings.number(entity)
 
@@ -109,7 +109,7 @@ def yesterday_calculation(source: str) -> Callable[[Readings], float]:
 
 
 def weighted_estimate_calculation(mean_source: str, max_source: str) -> Callable[[Readings], float]:
-    """Bind the legacy numeric fallbacks and formula to a pair of statistics."""
+    """Bind the weighted estimate formula to its two statistics sources."""
     return lambda readings: calc.weighted_energy_estimate(
         readings.number(mean_source), readings.number(max_source)
     )

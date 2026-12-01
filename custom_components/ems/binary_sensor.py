@@ -78,8 +78,6 @@ class PvHoursWindow(BinarySensorEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         previous = await self.async_get_last_state()
-        if previous is None:
-            previous = self.hass.states.get("binary_sensor.pv_hours_window")
         power, elevation, azimuth = self._inputs()
         valid_sun = sun_in_window(elevation, azimuth)
         self._attr_is_on = (

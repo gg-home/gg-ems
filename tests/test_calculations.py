@@ -1,4 +1,4 @@
-"""Regression tests for the exact migrated legacy formulas."""
+"""Regression tests for EMS calculations."""
 
 from datetime import datetime
 from pathlib import Path
