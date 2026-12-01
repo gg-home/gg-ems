@@ -238,3 +238,20 @@ def daily_cost_transfer_plan(
 ) -> tuple[DailyCostSpec, ...]:
     """Validate the daily cost template's original registry identity."""
     return template_transfer_plan(registry, loaded_entities, entry_id, (DAILY_COST,), "daily cost")
+
+
+def transfer_integrator_entry(
+    registry: "EntityRegistry", spec: EnergyIntegratorSpec, entry_id: str
+) -> None:
+    """Transfer a preflight-validated integrator without changing an unchanged unique ID."""
+    # Core checks new_unique_id against the old platform's registry index.
+    # Passing the same ID explicitly conflicts with the entry itself.
+    if spec.legacy_unique_id == spec.unique_id:
+        registry.async_update_entity_platform(
+            spec.entity_id, DOMAIN, new_config_entry_id=entry_id,
+        )
+    else:
+        registry.async_update_entity_platform(
+            spec.entity_id, DOMAIN, new_config_entry_id=entry_id,
+            new_unique_id=spec.unique_id,
+        )
