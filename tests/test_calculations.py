@@ -68,5 +68,13 @@ class CalculationTests(unittest.TestCase):
         self.assertEqual(calc.discretionary_energy(5, 10, 8), 0)
 
 
+    def test_weighted_energy_estimate(self):
+        self.assertEqual(calc.weighted_energy_estimate(10, 20), 13.0)
+        self.assertEqual(calc.weighted_energy_estimate(0, 20), 6.0)
+        self.assertEqual(calc.weighted_energy_estimate(10, 0), 7.0)
+        self.assertEqual(calc.weighted_energy_estimate(0, 0), 0.0)
+        self.assertEqual(calc.weighted_energy_estimate(12.345, 19.876), 14.6)
+
+
 if __name__ == "__main__":
     unittest.main()

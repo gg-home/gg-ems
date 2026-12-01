@@ -15,6 +15,7 @@ Install `custom_components/ems` in the Home Assistant configuration directory, o
 - [EMS 0.1.5 utility meter handover](docs/utility-meter-migration.md)
 - [EMS 0.1.7 yesterday sensors and season mode](docs/yesterday-sensor-migration.md)
 - [EMS 0.1.8 rolling statistics handover](docs/statistics-migration.md)
+- [EMS 0.1.9 weighted estimate handover](docs/weighted-estimates-migration.md)
 - [Deferred configuration and legacy behavior](docs/deferred-configuration.md)
 - [Legacy source](legacy/)
 

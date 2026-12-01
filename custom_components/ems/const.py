@@ -103,3 +103,37 @@ YESTERDAY_SENSORS = (
         "sensor.ems_essential_load_energy_daily_pv_peek",
     ),
 )
+
+
+@dataclass(frozen=True)
+class WeightedEstimateSpec:
+    """Describe a legacy P90 estimate and its two statistics sources."""
+
+    key: str
+    name: str
+    mean_source: str
+    max_source: str
+
+    @property
+    def unique_id(self) -> str:
+        return f"ems_{self.key}"
+
+    @property
+    def entity_id(self) -> str:
+        return f"sensor.{self.unique_id}"
+
+
+WEIGHTED_ESTIMATES = (
+    WeightedEstimateSpec(
+        "load_energy_non_pv_peek_pre_pv_7d_p90",
+        "Load Energy non_pv_peek_pre_pv 7d P90",
+        "sensor.ems_load_energy_non_pv_peek_pre_pv_7d_mean",
+        "sensor.ems_load_energy_non_pv_peek_pre_pv_7d_max",
+    ),
+    WeightedEstimateSpec(
+        "essential_load_energy_pv_peek_7d_p90",
+        "Essential Load Energy pv_peek 7d P90",
+        "sensor.ems_essential_load_energy_pv_peek_7d_mean",
+        "sensor.ems_essential_load_energy_pv_peek_7d_max",
+    ),
+)

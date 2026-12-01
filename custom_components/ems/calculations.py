@@ -106,3 +106,8 @@ def battery_energy_needed(capacity: float, soc: float, target: float) -> float:
 def discretionary_energy(forecast: float, essential: float, battery: float) -> float:
     """Return the remaining discretionary energy."""
     return round(max(forecast - essential - battery, 0), 2)
+
+
+def weighted_energy_estimate(mean: float, maximum: float) -> float:
+    """Preserve the legacy P90-named heuristic, not a statistical percentile."""
+    return round(mean * 0.7 + maximum * 0.3, 2)

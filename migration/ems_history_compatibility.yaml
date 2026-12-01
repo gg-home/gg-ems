@@ -1,5 +1,6 @@
 # Temporary migration compatibility package. Preserve existing entity IDs and unique IDs.
-# EMS 0.1.8+: native rolling statistics, yesterday sensors, daily meter groups and energy integrators.
+# EMS 0.1.9+: native P90 weighted estimates, rolling statistics, yesterday sensors, daily meters and energy integrators.
+# Follow docs/weighted-estimates-migration.md before applying this file.
 # Follow docs/statistics-migration.md before applying this file.
 # Follow docs/yesterday-sensor-migration.md before applying this file.
 # Follow docs/utility-meter-migration.md before applying this file.
@@ -33,14 +34,6 @@ input_number:
 template:
   - sensor:
 
-      - name: "Load Energy non_pv_peek_pre_pv 7d P90"
-        unique_id: load_energy_non_pv_peek_pre_pv_7d_p90
-        unit_of_measurement: "kWh"
-        state: >
-          {% set mean = states('sensor.ems_load_energy_non_pv_peek_pre_pv_7d_mean') | float(0) %}
-          {% set max = states('sensor.ems_load_energy_non_pv_peek_pre_pv_7d_max') | float(0) %}
-          {{ (mean * 0.7 + max * 0.3) | round(2) }}
-
       - name: "Yard0 Pool Heatpump Energy Yesterday"
         unique_id: yard0_pool_heatpump_energy_yesterday
         unit_of_measurement: "kWh"
@@ -56,14 +49,6 @@ template:
         state_class: measurement
         state: >
           {{ state_attr('sensor.yard1_pool_pump_energy_daily', 'last_period') | float(0) }}
-
-      - name: "Essential Load Energy pv_peek 7d P90"
-        unique_id: essential_load_energy_pv_peek_7d_p90
-        unit_of_measurement: "kWh"
-        state: >
-          {% set mean = states('sensor.ems_essential_load_energy_pv_peek_7d_mean') | float(0) %}
-          {% set max = states('sensor.ems_essential_load_energy_pv_peek_7d_max') | float(0) %}
-          {{ (mean * 0.7 + max * 0.3) | round(2) }}
 
       - name: "Daily Grid Energy Cost"
         unique_id: daily_grid_energy_cost
