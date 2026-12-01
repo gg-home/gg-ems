@@ -10,6 +10,8 @@ From EMS 0.1.5, the four PV/load daily utility meter groups also use in-place re
 
 From EMS 0.1.7, the five yesterday-load templates are native sensors; see [the yesterday sensor cutover](yesterday-sensor-migration.md). Their original registry UUIDs and renamed source histories are retained by the in-place transfer. No pool or EVN entity is included.
 
+From EMS 0.1.8, the six rolling statistics sensors are native and use the core Recorder-backed Statistics implementation. Follow [the statistics cutover](statistics-migration.md). The two P90 estimates remain YAML templates, now reading the renamed statistics.
+
 ### Exception register
 
 Each item/group is deferred until an explicit migration plan is approved.
@@ -18,9 +20,8 @@ Each item/group is deferred until an explicit migration plan is approved.
 | --- | --- |
 | `sensor.yard0_pool_heatpump_energy_daily`, `sensor.yard1_pool_pump_energy_daily` | Daily pool meters |
 | `sensor.yard0_pool_heatpump_energy_yesterday`, `sensor.yard1_pool_pump_energy_yesterday` | Excluded-energy inputs; retain registry mapping (the legacy name of the latter says Yard0) |
-| `sensor.load_energy_non_pv_peek_pre_pv_7d_max`, `sensor.load_energy_non_pv_peek_pre_pv_7d_mean`, `sensor.load_energy_non_pv_peek_pre_pv_7d_p90` | Pre-PV statistics and weighted estimate |
-| `sensor.essential_load_energy_pv_peek_7d_max`, `sensor.essential_load_energy_pv_peek_7d_mean`, `sensor.essential_load_energy_pv_peek_7d_p90` | Essential statistics and weighted estimate |
-| `sensor.load_energy_non_pv_peek_pre_pv_3d_max`, `sensor.load_energy_pv_peek_3d_mean` | Existing three-day statistics; preserve even though unused by supplied calculations |
+| `sensor.load_energy_non_pv_peek_pre_pv_7d_p90` | Pre-PV weighted estimate |
+| `sensor.essential_load_energy_pv_peek_7d_p90` | Essential weighted estimate |
 | `sensor.daily_grid_energy_cost` | Daily monetary total and its existing recorder statistic; retain template and unit unchanged |
 | `sensor.ems_energy_savings_lifetime`, `sensor.ems_grid_cost_lifetime`, `sensor.ems_grid_reference_cost_lifetime` | Lifetime financial totals; preserve existing unique IDs (including liefetime typo) |
 | `select.daily_energy_evn`, `sensor.daily_energy_evn_peak`, `sensor.daily_energy_evn_offpeak` | External EVN meter, definition not in legacy repo; retain unchanged |
@@ -76,6 +77,10 @@ The 16 daily energy sensors and three tariff selectors are now native EMS. See [
 ## Yesterday load sensor migration (0.1.7)
 
 Follow [the phase-specific procedure](yesterday-sensor-migration.md) before upgrading. Existing statistics helpers stay in YAML, with their two renamed yesterday-energy inputs updated. The new manual season selector is independent of all EMS control decisions.
+
+## Statistics migration (0.1.8)
+
+Follow [the phase-specific procedure](statistics-migration.md). Core Statistics reconstructs each buffer from Recorder history of the same source entity; no manual buffer seed or database edits. Verify actual source history and statistics continuity before moving on.
 
 ## Validation still required
 

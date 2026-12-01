@@ -20,6 +20,8 @@ from .const import (
 from .energy import energy_integrator
 from .meters import meter_sensors
 from .readings import Readings
+from .rolling_statistics import statistics_sensor
+from .statistics_specs import STATISTICS_SENSORS
 
 _LOGGER = logging.getLogger(__name__)
 TOTAL_CAPACITY = "input_number.ems_battery_total_capacity_kwh"
@@ -171,6 +173,8 @@ async def async_setup_entry(
         *(energy_integrator(spec) for spec in ENERGY_INTEGRATORS),
         *meter_sensors(hass),
     ])
+    # Match the core statistics platform's update-before-add behavior.
+    async_add_entities([statistics_sensor(spec) for spec in STATISTICS_SENSORS], True)
 
 
 class EmsActivitySensor(SensorEntity):

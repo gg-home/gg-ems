@@ -1,5 +1,6 @@
 # Temporary migration compatibility package. Preserve existing entity IDs and unique IDs.
-# EMS 0.1.7+: native energy integrators, four daily meter groups and yesterday load sensors.
+# EMS 0.1.8+: native rolling statistics, yesterday sensors, daily meter groups and energy integrators.
+# Follow docs/statistics-migration.md before applying this file.
 # Follow docs/yesterday-sensor-migration.md before applying this file.
 # Follow docs/utility-meter-migration.md before applying this file.
 # Read docs/energy-integrator-migration.md before replacing this package.
@@ -36,8 +37,8 @@ template:
         unique_id: load_energy_non_pv_peek_pre_pv_7d_p90
         unit_of_measurement: "kWh"
         state: >
-          {% set mean = states('sensor.load_energy_non_pv_peek_pre_pv_7d_mean') | float(0) %}
-          {% set max = states('sensor.load_energy_non_pv_peek_pre_pv_7d_max') | float(0) %}
+          {% set mean = states('sensor.ems_load_energy_non_pv_peek_pre_pv_7d_mean') | float(0) %}
+          {% set max = states('sensor.ems_load_energy_non_pv_peek_pre_pv_7d_max') | float(0) %}
           {{ (mean * 0.7 + max * 0.3) | round(2) }}
 
       - name: "Yard0 Pool Heatpump Energy Yesterday"
@@ -60,8 +61,8 @@ template:
         unique_id: essential_load_energy_pv_peek_7d_p90
         unit_of_measurement: "kWh"
         state: >
-          {% set mean = states('sensor.essential_load_energy_pv_peek_7d_mean') | float(0) %}
-          {% set max = states('sensor.essential_load_energy_pv_peek_7d_max') | float(0) %}
+          {% set mean = states('sensor.ems_essential_load_energy_pv_peek_7d_mean') | float(0) %}
+          {% set max = states('sensor.ems_essential_load_energy_pv_peek_7d_max') | float(0) %}
           {{ (mean * 0.7 + max * 0.3) | round(2) }}
 
       - name: "Daily Grid Energy Cost"
@@ -86,57 +87,9 @@ utility_meter:
     cycle: daily
 
 # ==============================================================================
-# 📊 Statistics Sensors
+# Lifetime financial integrators
 # ==============================================================================
 sensor:
-  - platform: statistics
-    name: "Load Energy non_pv_peek_pre_pv 7d Max"
-    unique_id: load_energy_non_pv_peek_pre_pv_7d_max
-    entity_id: sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv
-    state_characteristic: value_max
-    max_age:
-      days: 7
-
-  - platform: statistics
-    name: "Load Energy non_pv_peek_pre_pv 7d Mean"
-    unique_id: load_energy_non_pv_peek_pre_pv_7d_mean
-    entity_id: sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv
-    state_characteristic: mean
-    max_age:
-      days: 7
-
-  - platform: statistics
-    name: "Essential Load Energy pv_peek 7d Max"
-    unique_id: essential_load_energy_pv_peek_7d_max
-    entity_id: sensor.ems_essential_load_energy_yesterday_pv_peek
-    state_characteristic: value_max
-    max_age:
-      days: 7
-
-  - platform: statistics
-    name: "Essential Load Energy pv_peek 7d Mean"
-    unique_id: essential_load_energy_pv_peek_7d_mean
-    entity_id: sensor.ems_essential_load_energy_yesterday_pv_peek
-    state_characteristic: mean
-    max_age:
-      days: 7
-
-  - platform: statistics
-    name: "Load Energy non_pv_peek_pre_pv 3d Max"
-    unique_id: load_energy_non_pv_peek_pre_pv_3d_max
-    entity_id: sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv
-    state_characteristic: value_max
-    max_age:
-      days: 3
-
-  - platform: statistics
-    name: "Load Energy pv_peek 3d Mean"
-    unique_id: load_energy_daily_pv_peek_3d_mean
-    entity_id: sensor.ems_load_energy_daily_pv_peek
-    state_characteristic: mean
-    max_age:
-      days: 3
-
   - platform: integration
     source: sensor.ems_instant_savings_rate
     name: EMS Energy Savings Lifetime

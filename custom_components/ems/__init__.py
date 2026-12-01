@@ -22,6 +22,9 @@ from .meters import (
     transfer_meter_entries, unregister_meter_groups,
 )
 from .sensor import SENSORS
+from .rolling_statistics import async_prepare_statistics_handover, transfer_statistics_entries
+from .statistics_migration import statistics_transfer_plan
+from .statistics_specs import STATISTICS_SENSORS
 from .yesterday import async_prepare_yesterday_handover, transfer_yesterday_entries
 
 PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -42,15 +45,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         transfers = energy_transfer_plan(registry, entity_sources(hass))
         meter_transfers = meter_transfer_plan(registry, entity_sources(hass), entry.entry_id)
         yesterday_transfers = yesterday_transfer_plan(registry, entity_sources(hass), entry.entry_id)
+        statistics_transfers = statistics_transfer_plan(registry, entity_sources(hass), entry.entry_id)
     except ValueError as err:
         raise ConfigEntryNotReady(str(err)) from err
-    transferring = {spec.entity_id for spec in (*transfers, *meter_transfers, *yesterday_transfers)}
+    transferring = {
+        spec.entity_id for spec in (*transfers, *meter_transfers, *yesterday_transfers, *statistics_transfers)
+    }
     conflicts = entity_id_conflicts(
         (
             ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
             *(spec.entity_id for spec in SENSORS if spec.entity_id not in transferring),
             *(spec.entity_id for spec in ENERGY_INTEGRATORS if spec.entity_id not in transferring),
             *(spec.entity_id for spec in METER_ENTITIES if spec.entity_id not in transferring),
+            *(spec.entity_id for spec in STATISTICS_SENSORS if spec.entity_id not in transferring),
         ),
         registry,
         hass.states,
@@ -64,10 +71,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await async_prepare_meter_handover(hass, entry, meter_transfers)
     await async_prepare_yesterday_handover(hass, entry, yesterday_transfers)
+    await async_prepare_statistics_handover(hass, entry, statistics_transfers)
     await async_transfer_energy_integrators(hass, entry, transfers)
     # Ownership changes are synchronous after the migration preflights.
     transfer_meter_entries(hass, entry, meter_transfers)
     transfer_yesterday_entries(hass, entry, yesterday_transfers)
+    transfer_statistics_entries(hass, entry, statistics_transfers)
     register_meter_groups(hass)
 
     controller = EmsController(hass)
