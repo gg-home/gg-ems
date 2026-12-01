@@ -15,8 +15,11 @@ from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import entity_registry as er, restore_state
 from homeassistant.helpers.entity import entity_sources
 
-from .const import DOMAIN, ENERGY_INTEGRATORS, FINANCIAL_INTEGRATORS, EnergyIntegratorSpec
-from .migration import energy_transfer_plan, legacy_energy_yaml_ids, valid_energy_restore
+from .const import ENERGY_INTEGRATORS, FINANCIAL_INTEGRATORS, EnergyIntegratorSpec
+from .migration import (
+    energy_transfer_plan, legacy_energy_yaml_ids, transfer_integrator_entry,
+    valid_energy_restore,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -106,12 +109,7 @@ def transfer_integrator_entries(
     """Transfer validated unloaded entries, preserving restore identity."""
     registry = er.async_get(hass)
     for spec in transfers:
-        registry.async_update_entity_platform(
-            spec.entity_id,
-            DOMAIN,
-            new_config_entry_id=entry.entry_id,
-            new_unique_id=spec.unique_id,
-        )
+        transfer_integrator_entry(registry, spec, entry.entry_id)
         _LOGGER.info("Transferred legacy energy integrator in place: %s", spec.entity_id)
 
 

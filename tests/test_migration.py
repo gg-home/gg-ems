@@ -19,7 +19,7 @@ from ems.migration import (
     energy_transfer_plan, entity_id_conflicts, legacy_energy_yaml_ids, valid_energy_restore,
     legacy_yesterday_yaml_ids, yesterday_transfer_plan,
     legacy_weighted_estimate_yaml_ids, weighted_estimate_transfer_plan,
-    financial_transfer_plan, daily_cost_transfer_plan,
+    financial_transfer_plan, daily_cost_transfer_plan, transfer_integrator_entry,
 )
 
 
@@ -418,3 +418,38 @@ class FinancialTransferTests(unittest.TestCase):
         self.entries["sensor.daily_grid_energy_cost"] = self.entries.pop(DAILY_COST.entity_id)
         with self.assertRaisesRegex(ValueError, "Rename"):
             daily_cost_transfer_plan(self.registry, {}, "ems")
+
+
+    def test_partial_financial_handover_resumes_without_self_conflict(self):
+        def update_platform(entity_id, new_platform, **kwargs):
+            old = self.entries[entity_id]
+            # Mirror core's unique ID collision check against the OLD platform.
+            if "new_unique_id" in kwargs:
+                collision = self.lookup("sensor", old.platform, kwargs["new_unique_id"])
+                if collision:
+                    raise ValueError(f"Unique ID already in use by {collision}")
+                old.unique_id = kwargs["new_unique_id"]
+            old.platform = new_platform
+            old.config_entry_id = kwargs["new_config_entry_id"]
+
+        self.registry.async_update_entity_platform.side_effect = update_platform
+        first, *remaining = FINANCIAL_INTEGRATORS
+        transfer_integrator_entry(self.registry, first, "ems")
+        self.registry.async_update_entity_platform.assert_called_once_with(
+            first.entity_id, "ems", new_config_entry_id="ems",
+            new_unique_id=first.unique_id,
+        )
+        self.assertEqual(
+            financial_transfer_plan(self.registry, {}, "ems"), tuple(remaining)
+        )
+        for spec in remaining:
+            self.registry.async_update_entity_platform.reset_mock()
+            transfer_integrator_entry(self.registry, spec, "ems")
+            self.registry.async_update_entity_platform.assert_called_once_with(
+                spec.entity_id, "ems", new_config_entry_id="ems",
+            )
+        self.assertEqual(financial_transfer_plan(self.registry, {}, "ems"), ())
+        for spec in FINANCIAL_INTEGRATORS:
+            self.assertEqual(self.entries[spec.entity_id].unique_id, spec.unique_id)
+            self.assertEqual(self.entries[spec.entity_id].platform, "ems")
+        self.registry.async_remove.assert_not_called()
