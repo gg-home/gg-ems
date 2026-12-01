@@ -149,9 +149,9 @@ SENSORS = (
                state_class=MEASUREMENT),
     SensorSpec("battery_night_charge_required_energy", "Battery Night Charge Required Energy", "kWh",
                (BATTERY_SOC, NIGHT_TARGET),
-               lambda r: calc.battery_night_charge_required_energy(r.number(BATTERY_SOC), r.number(NIGHT_TARGET))),
+               lambda r: calc.required_night_energy(r.number(BATTERY_SOC), r.number(NIGHT_TARGET))),
     SensorSpec("battery_night_charge_required_hours", "Battery Night Charge Required Hours", "h",
-               (REQUIRED_NIGHT,), lambda r: calc.battery_night_charge_required_hours(r.number(REQUIRED_NIGHT))),
+               (REQUIRED_NIGHT,), lambda r: calc.required_charge_hours(r.number(REQUIRED_NIGHT))),
     SensorSpec("house_power", "House Power", "W",
                (PV_POWER, GRID_POWER, "sensor.ss_battery_power"),
                lambda r: r.number(PV_POWER) + r.number(GRID_POWER)

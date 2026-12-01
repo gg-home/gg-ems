@@ -25,6 +25,7 @@ and Home Assistant configuration before upgrading. No sensor YAML package
 or entity ownership transfer is required for native EMS entities.
 
 - [Configuration and external dependencies](docs/configuration.md)
+- [Entity naming upgrade (0.2.1)](docs/naming-upgrade.md)
 - [Operating parameters and deferred configuration](docs/deferred-configuration.md)
 
 ## EMS activity and troubleshooting

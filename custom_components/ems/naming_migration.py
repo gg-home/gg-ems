@@ -78,7 +78,7 @@ def _check_external_tariffs(hass, registry):
         if entry.domain != "select" or entry.entity_id in METER_SELECTORS or entry.disabled_by:
             continue
         state = hass.states.get(entry.entity_id)
-        if state is None or not set(PV_TARIFFS).issubset(state.attributes.get("options", ())):
+        if state is None or not set(PV_TARIFFS).issubset((state.attributes.get("options") or ())):
             incompatible.append(entry.entity_id)
     if incompatible:
         raise ConfigEntryNotReady("Update external has_pv_tariffs selectors to the corrected options: "

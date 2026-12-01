@@ -53,11 +53,11 @@ class CalculationTests(unittest.TestCase):
         self.assertFalse(calc.sun_in_window(9.9, 180))
 
     def test_all_pv_tariffs(self):
-        self.assertEqual(calc.pv_tariff(False, False, 179), "non_pv_peek_pre_pv")
-        self.assertEqual(calc.pv_tariff(False, False, 180), "non_pv_peek")
-        self.assertEqual(calc.pv_tariff(True, False, 180), "pv_peek")
-        self.assertEqual(calc.pv_tariff(True, True, 180), "pv_offpeek")
-        self.assertEqual(calc.pv_tariff(False, True, 180), "non_pv_offpeek")
+        self.assertEqual(calc.pv_tariff(False, False, 179), "non_pv_peak_pre_pv")
+        self.assertEqual(calc.pv_tariff(False, False, 180), "non_pv_peak")
+        self.assertEqual(calc.pv_tariff(True, False, 180), "pv_peak")
+        self.assertEqual(calc.pv_tariff(True, True, 180), "pv_offpeak")
+        self.assertEqual(calc.pv_tariff(False, True, 180), "non_pv_offpeak")
 
     def test_energy_allocation(self):
         self.assertEqual(calc.essential_load(500, 600), 0)

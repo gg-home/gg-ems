@@ -46,13 +46,13 @@ def night_charge_target(
     return round(current_soc, 1)
 
 
-def battery_night_charge_required_energy(current_soc: float, target_soc: float) -> float:
+def required_night_energy(current_soc: float, target_soc: float) -> float:
     """Calculate required grid energy using fixed capacity and efficiency."""
     delta = (target_soc - current_soc) / 100
     return delta * FIXED_NIGHT_CAPACITY / CHARGING_EFFICIENCY if delta > 0 else 0
 
 
-def battery_night_charge_required_hours(energy: float) -> float:
+def required_charge_hours(energy: float) -> float:
     """Return the informational charging duration."""
     return energy / MAX_CHARGE_POWER
 
