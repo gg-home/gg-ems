@@ -8,6 +8,8 @@ No direct database edits are performed. The two load integrators have a narrowly
 
 From EMS 0.1.5, the four PV/load daily utility meter groups also use in-place registry ownership transfer. Follow [the utility meter cutover instructions](utility-meter-migration.md). Pool meters and their yesterday sensors are external to EMS and remain unchanged here until the operator moves them to a separate package.
 
+From EMS 0.1.7, the five yesterday-load templates are native sensors; see [the yesterday sensor cutover](yesterday-sensor-migration.md). Their original registry UUIDs and renamed source histories are retained by the in-place transfer. No pool or EVN entity is included.
+
 ### Exception register
 
 Each item/group is deferred until an explicit migration plan is approved.
@@ -15,8 +17,6 @@ Each item/group is deferred until an explicit migration plan is approved.
 | Existing entity IDs / group | Reason |
 | --- | --- |
 | `sensor.yard0_pool_heatpump_energy_daily`, `sensor.yard1_pool_pump_energy_daily` | Daily pool meters |
-| `sensor.load_energy_yesterday_non_pv_offpeek`, `sensor.load_energy_yesterday_non_pv_peek`, `sensor.load_energy_yesterday_non_pv_peek_pre_pv`, `sensor.load_energy_yesterday_pv_peek` | Yesterday meter attributes and statistical inputs |
-| `sensor.essential_load_energy_yesterday_pv_peek` | Essential yesterday sample |
 | `sensor.yard0_pool_heatpump_energy_yesterday`, `sensor.yard1_pool_pump_energy_yesterday` | Excluded-energy inputs; retain registry mapping (the legacy name of the latter says Yard0) |
 | `sensor.load_energy_non_pv_peek_pre_pv_7d_max`, `sensor.load_energy_non_pv_peek_pre_pv_7d_mean`, `sensor.load_energy_non_pv_peek_pre_pv_7d_p90` | Pre-PV statistics and weighted estimate |
 | `sensor.essential_load_energy_pv_peek_7d_max`, `sensor.essential_load_energy_pv_peek_7d_mean`, `sensor.essential_load_energy_pv_peek_7d_p90` | Essential statistics and weighted estimate |
@@ -72,6 +72,10 @@ Follow [the phase-specific procedure](energy-integrator-migration.md) for the tw
 ## Utility meter migration (0.1.5)
 
 The 16 daily energy sensors and three tariff selectors are now native EMS. See [the phase-specific procedure](utility-meter-migration.md); it supersedes the earlier checklists for this upgrade. No pool or EVN entity is included in this handover.
+
+## Yesterday load sensor migration (0.1.7)
+
+Follow [the phase-specific procedure](yesterday-sensor-migration.md) before upgrading. Existing statistics helpers stay in YAML, with their two renamed yesterday-energy inputs updated. The new manual season selector is independent of all EMS control decisions.
 
 ## Validation still required
 
