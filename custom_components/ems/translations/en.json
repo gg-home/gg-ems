@@ -3,14 +3,8 @@
     "step": {
       "user": {
         "title": "Set up EMS",
-        "description": "Complete the migration checklist in the repository first. Keep the historical compatibility package loaded and disable the four legacy EMS control automations listed in the migration checklist before enabling this integration. Keep forecast updates external.",
-        "data": {
-          "migration_ready": "I have completed the migration checklist"
-        }
+        "description": "EMS controls your inverter and tariff selectors. Ensure the required external entities and battery settings are configured as described in the documentation, and no other controller manages the same equipment. Forecast updates remain externally managed."
       }
-    },
-    "error": {
-      "migration_required": "Complete the migration checklist before enabling EMS."
     },
     "abort": {
       "already_configured": "EMS is already configured."

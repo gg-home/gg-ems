@@ -1,4 +1,4 @@
-"""Read Home Assistant entity states using the legacy numeric fallbacks."""
+"""Read Home Assistant entity states with numeric fallbacks."""
 
 from homeassistant.core import HomeAssistant
 
@@ -10,7 +10,7 @@ class Readings:
         self.hass = hass
 
     def number(self, entity_id: str, default: float = 0) -> float:
-        """Read a numeric state, falling back as the templates did."""
+        """Read a numeric state with the supplied fallback."""
         state = self.hass.states.get(entity_id)
         return self._float(state.state if state else None, default)
 

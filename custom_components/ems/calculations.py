@@ -1,4 +1,4 @@
-"""Pure calculations ported from the legacy YAML without optimization."""
+"""Pure EMS calculations."""
 
 from datetime import datetime, timedelta
 
@@ -15,7 +15,7 @@ from .const import (
 
 
 def usable_capacity(total: float, empty_percentage: float) -> float:
-    """Return the legacy usable capacity."""
+    """Return usable capacity after the empty percentage."""
     return round(total * (100 - empty_percentage) / 100, 2)
 
 
@@ -29,7 +29,7 @@ def night_charge_target(
     forecast_factor: float,
     min_soc: float,
 ) -> float:
-    """Preserve the original formula and the ordering of its branches."""
+    """Calculate the night charging target."""
     target_energy = target_soc / 100 * capacity
     initial_energy = (
         target_energy + daytime_consumption + pre_pv_consumption
@@ -47,7 +47,7 @@ def night_charge_target(
 
 
 def required_night_energy(current_soc: float, target_soc: float) -> float:
-    """Keep the fixed legacy capacity and unverified efficiency for now."""
+    """Calculate required grid energy using fixed capacity and efficiency."""
     delta = (target_soc - current_soc) / 100
     return delta * FIXED_NIGHT_CAPACITY / CHARGING_EFFICIENCY if delta > 0 else 0
 
@@ -70,7 +70,7 @@ def is_smart_charge_window(now: datetime) -> bool:
 
 
 def sun_in_window(elevation: float, azimuth: float) -> bool:
-    """Check the legacy sun geometry."""
+    """Check the configured sun geometry."""
     return elevation >= SUN_ELEVATION and SUN_AZIMUTH_MIN <= azimuth <= SUN_AZIMUTH_MAX
 
 
@@ -82,7 +82,7 @@ def pv_window_state(current: bool, power: float, sun_valid: bool) -> bool:
 
 
 def pv_tariff(pv: bool, offpeak: bool, azimuth: float) -> str:
-    """Return exact legacy utility-meter option values, including typos."""
+    """Return the stable utility-meter tariff option."""
     if not offpeak and not pv and azimuth < 180:
         return "non_pv_peek_pre_pv"
     return {
@@ -109,12 +109,12 @@ def discretionary_energy(forecast: float, essential: float, battery: float) -> f
 
 
 def weighted_energy_estimate(mean: float, maximum: float) -> float:
-    """Preserve the legacy P90-named heuristic, not a statistical percentile."""
+    """Calculate the weighted P90 estimate (not a statistical percentile)."""
     return round(mean * 0.7 + maximum * 0.3, 2)
 
 
 def daily_grid_energy_cost(
     peak_energy: float, offpeak_energy: float, peak_price: float, offpeak_price: float
 ) -> float:
-    """Preserve the daily tariff-weighted monetary total."""
+    """Calculate the daily tariff-weighted monetary total."""
     return round(peak_energy * peak_price + offpeak_energy * offpeak_price, 2)

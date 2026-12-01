@@ -1,4 +1,4 @@
-"""Translate the four EMS control automations to Home Assistant events."""
+"""EMS event-driven tariff and battery charging controller."""
 
 import asyncio
 from collections.abc import Callable, Coroutine
@@ -115,7 +115,7 @@ class EmsController:
 
     @callback
     def _run(self, key: str, work: Coroutine[Any, Any, None]) -> None:
-        """Implement the original single automation mode."""
+        """Run at most one task for each control operation."""
         previous = self._tasks.get(key)
         if previous and not previous.done():
             _LOGGER.debug("Skipping %s: previous execution still running", key)

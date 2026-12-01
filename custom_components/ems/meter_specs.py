@@ -1,4 +1,4 @@
-"""The four EMS daily meter groups and their original YAML identities."""
+"""The four EMS daily meter groups and entity specifications."""
 
 from dataclasses import dataclass
 
@@ -27,7 +27,6 @@ class MeterSpec:
 class MeterEntitySpec:
     meter: MeterSpec
     domain: str
-    legacy_unique_id: str
     object_id: str
     tariff: str | None = None
 
@@ -53,13 +52,12 @@ METERS = (
 
 
 def meter_entities(meter: MeterSpec) -> tuple[MeterEntitySpec, ...]:
-    """Mirror Home Assistant's YAML unique ID convention."""
+    """Build the native sensor and selector identities for a meter."""
     if not meter.tariffs:
-        return (MeterEntitySpec(meter, "sensor", f"{meter.key}_single_tariff", meter.key),)
+        return (MeterEntitySpec(meter, "sensor", meter.key),)
     return (
-        MeterEntitySpec(meter, "select", meter.key, meter.key),
-        *(MeterEntitySpec(meter, "sensor", f"{meter.key}_{tariff}",
-                          f"{meter.key}_{tariff}", tariff) for tariff in meter.tariffs),
+        MeterEntitySpec(meter, "select", meter.key),
+        *(MeterEntitySpec(meter, "sensor", f"{meter.key}_{tariff}", tariff) for tariff in meter.tariffs),
     )
 
 
