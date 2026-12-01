@@ -10,7 +10,7 @@ from homeassistant.helpers.entity import entity_sources
 from .const import (
     ACTIVITY_ENTITY_ID, CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, ENERGY_INTEGRATORS, EVN_SELECTOR,
     GRID_CHARGE_SWITCH,
-    OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID, YESTERDAY_SENSORS,
+    OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
 )
 from .controller import EmsController
 from .energy import async_transfer_energy_integrators
@@ -65,8 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_prepare_meter_handover(hass, entry, meter_transfers)
     await async_prepare_yesterday_handover(hass, entry, yesterday_transfers)
     await async_transfer_energy_integrators(hass, entry, transfers)
-    # No await points between the final meter preflight and its registry transfer
-    # when upgrading from the already migrated 0.1.4.
+    # Ownership changes are synchronous after the migration preflights.
     transfer_meter_entries(hass, entry, meter_transfers)
     transfer_yesterday_entries(hass, entry, yesterday_transfers)
     register_meter_groups(hass)
