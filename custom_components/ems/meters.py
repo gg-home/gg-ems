@@ -14,7 +14,7 @@ from homeassistant.config import async_hass_config_yaml
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import entity_registry as er, restore_state
+from homeassistant.helpers import config_validation as cv, entity_registry as er, restore_state
 from homeassistant.helpers.entity import entity_sources
 from homeassistant.helpers.service import async_register_platform_entity_service
 
@@ -154,7 +154,7 @@ async def _calibrate(entity, call: ServiceCall) -> None:
         raise ServiceValidationError("Target must be an EMS utility meter sensor")
     try:
         value = float(call.data["value"])
-    except (KeyError, TypeError, ValueError) as err:
+    except (KeyError, OverflowError, TypeError, ValueError) as err:
         raise ServiceValidationError("A finite calibration value is required") from err
     if not math.isfinite(value):
         raise ServiceValidationError("A finite calibration value is required")
@@ -165,5 +165,5 @@ def register_meter_calibration(hass: HomeAssistant) -> None:
     """Keep calibration available without overriding the external core action."""
     async_register_platform_entity_service(
         hass, DOMAIN, "calibrate", entity_domain="sensor",
-        func=_calibrate, schema={"value": str},
+        func=_calibrate, schema={"value": cv.string},
     )
