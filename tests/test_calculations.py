@@ -76,5 +76,11 @@ class CalculationTests(unittest.TestCase):
         self.assertEqual(calc.weighted_energy_estimate(12.345, 19.876), 14.6)
 
 
+    def test_daily_grid_energy_cost(self):
+        self.assertEqual(calc.daily_grid_energy_cost(10, 5, 0.25, 0.15), 3.25)
+        self.assertEqual(calc.daily_grid_energy_cost(0, 0, 0.25, 0.15), 0)
+        self.assertEqual(calc.daily_grid_energy_cost(1.23, 4.56, 0.123, 0.098), 0.6)
+
+
 if __name__ == "__main__":
     unittest.main()

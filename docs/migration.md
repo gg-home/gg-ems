@@ -14,6 +14,8 @@ From EMS 0.1.8, the six rolling statistics sensors are native and use the core R
 
 From EMS 0.1.9, the two P90-named weighted estimates are also native. Follow [the weighted estimate cutover](weighted-estimates-migration.md). Their formulas and numeric fallbacks are unchanged.
 
+From EMS 0.1.10, the daily monetary template and all three lifetime monetary counters are native. Follow [the financial cutover](financial-sensors-migration.md). The external EVN meter and price helpers are unchanged.
+
 ### Exception register
 
 Each item/group is deferred until an explicit migration plan is approved.
@@ -22,8 +24,6 @@ Each item/group is deferred until an explicit migration plan is approved.
 | --- | --- |
 | `sensor.yard0_pool_heatpump_energy_daily`, `sensor.yard1_pool_pump_energy_daily` | Daily pool meters |
 | `sensor.yard0_pool_heatpump_energy_yesterday`, `sensor.yard1_pool_pump_energy_yesterday` | Excluded-energy inputs; retain registry mapping (the legacy name of the latter says Yard0) |
-| `sensor.daily_grid_energy_cost` | Daily monetary total and its existing recorder statistic; retain template and unit unchanged |
-| `sensor.ems_energy_savings_lifetime`, `sensor.ems_grid_cost_lifetime`, `sensor.ems_grid_reference_cost_lifetime` | Lifetime financial totals; preserve existing unique IDs (including liefetime typo) |
 | `select.daily_energy_evn`, `sensor.daily_energy_evn_peak`, `sensor.daily_energy_evn_offpeak` | External EVN meter, definition not in legacy repo; retain unchanged |
 | `input_number.ems_battery_total_capacity_kwh`, `input_number.ems_battery_empty_percentage` | Existing capacity configuration; retained unchanged and already EMS-prefixed |
 
@@ -85,6 +85,10 @@ Follow [the phase-specific procedure](statistics-migration.md). Core Statistics 
 ## Weighted estimate migration (0.1.9)
 
 Follow [the phase-specific procedure](weighted-estimates-migration.md). Only two derived templates transfer ownership; the rolling statistics sources and charging formulas are unchanged.
+
+## Financial sensor migration (0.1.10)
+
+Follow [the phase-specific procedure](financial-sensors-migration.md). The three lifetime totals retain their existing entity IDs and their core IntegrationSensor restore payloads; the daily cost template requires one UI rename.
 
 ## Validation still required
 

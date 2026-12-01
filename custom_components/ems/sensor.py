@@ -16,6 +16,7 @@ from . import calculations as calc
 from .const import (
     ACTIVITY_ENTITY_ID, BATTERY_SOC, DAY_TARGET_SOC, ENERGY_INTEGRATORS, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
     NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER, YESTERDAY_SENSORS, WEIGHTED_ESTIMATES,
+    DAILY_COST, FINANCIAL_INTEGRATORS,
 )
 from .energy import energy_integrator
 from .meters import meter_sensors
@@ -33,6 +34,8 @@ YESTERDAY_PV = "sensor.ems_load_energy_yesterday_pv_peek"
 FORECAST = "sensor.solcast_pv_forecast_forecast_today"
 PEAK_PRICE = "input_number.energy_price_peak"
 OFFPEAK_PRICE = "input_number.energy_price_offpeak"
+EVN_PEAK_ENERGY = "sensor.daily_energy_evn_peak"
+EVN_OFFPEAK_ENERGY = "sensor.daily_energy_evn_offpeak"
 GRID_POWER = "sensor.ss_grid_ct_power"
 LOAD_POWER = "sensor.ss_load_power"
 NONESSENTIAL = "sensor.non_essentials_power"
@@ -113,6 +116,12 @@ def weighted_estimate_calculation(mean_source: str, max_source: str) -> Callable
 
 
 SENSORS = (
+    SensorSpec(DAILY_COST.key, DAILY_COST.name, "€",
+               (EVN_PEAK_ENERGY, EVN_OFFPEAK_ENERGY, PEAK_PRICE, OFFPEAK_PRICE),
+               lambda r: calc.daily_grid_energy_cost(
+                   r.number(EVN_PEAK_ENERGY), r.number(EVN_OFFPEAK_ENERGY),
+                   r.number(PEAK_PRICE), r.number(OFFPEAK_PRICE)),
+               SensorDeviceClass.MONETARY, SensorStateClass.TOTAL),
     *(SensorSpec(spec.key, spec.name, "kWh", (spec.mean_source, spec.max_source),
                  weighted_estimate_calculation(spec.mean_source, spec.max_source))
       for spec in WEIGHTED_ESTIMATES),
@@ -180,7 +189,7 @@ async def async_setup_entry(
     async_add_entities([
         EmsActivitySensor(),
         *(EmsSensor(spec) for spec in SENSORS),
-        *(energy_integrator(spec) for spec in ENERGY_INTEGRATORS),
+        *(energy_integrator(spec) for spec in (*ENERGY_INTEGRATORS, *FINANCIAL_INTEGRATORS)),
         *meter_sensors(hass),
     ])
     # Match the core statistics platform's update-before-add behavior.

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, TypeVar
 from .const import (
     DOMAIN, ENERGY_INTEGRATORS, YESTERDAY_SENSORS, EnergyIntegratorSpec,
     YesterdayEnergySpec, WeightedEstimateSpec, WEIGHTED_ESTIMATES,
+    DAILY_COST, FINANCIAL_INTEGRATORS, DailyCostSpec,
 )
 
 if TYPE_CHECKING:
@@ -50,18 +51,32 @@ def entity_id_conflicts(
 
 
 def energy_transfer_plan(
-    registry: "EntityRegistry", loaded_entities: Collection[str]
+    registry: "EntityRegistry", loaded_entities: Collection[str],
+    specs: tuple[EnergyIntegratorSpec, ...] = ENERGY_INTEGRATORS,
+    entry_id: str | None = None,
 ) -> tuple[EnergyIntegratorSpec, ...]:
-    """Identify only the two renamed YAML integrators eligible for handover.
+    """Identify only expected YAML integrators eligible for handover.
 
     Never take over an active entity, a UI helper, or a different integration.
     The original registry entries must not have been deleted.
     """
     transfers = []
     errors = []
-    for spec in ENERGY_INTEGRATORS:
-        legacy_id = registry.async_get_entity_id("sensor", "integration", spec.key)
+    missing = []
+    existing = False
+    for spec in specs:
+        legacy_id = registry.async_get_entity_id("sensor", "integration", spec.legacy_unique_id)
+        native_id = registry.async_get_entity_id("sensor", DOMAIN, spec.unique_id)
+        if legacy_id is not None or native_id is not None:
+            existing = True
         if legacy_id is None:
+            if native_id is None:
+                missing.append(spec.entity_id)
+            elif entry_id is not None:
+                native = registry.async_get(native_id)
+                if (native_id != spec.entity_id or native is None
+                        or native.config_entry_id != entry_id):
+                    errors.append(f"Unexpected EMS integrator identity: {native_id}")
             continue
         if legacy_id != spec.entity_id:
             errors.append(f"Rename {legacy_id} to {spec.entity_id} in Home Assistant")
@@ -69,11 +84,10 @@ def energy_transfer_plan(
         legacy = registry.async_get(legacy_id)
         if (
             legacy is None or legacy.platform != "integration"
-            or legacy.unique_id != spec.key or legacy.config_entry_id is not None
+            or legacy.unique_id != spec.legacy_unique_id or legacy.config_entry_id is not None
         ):
             errors.append(f"{legacy_id} is not the expected legacy YAML integrator")
             continue
-        native_id = registry.async_get_entity_id("sensor", DOMAIN, spec.unique_id)
         if native_id is not None:
             errors.append(f"Native EMS identity already exists: {native_id}")
             continue
@@ -81,14 +95,18 @@ def energy_transfer_plan(
             errors.append(f"Remove the YAML definition and restart: {legacy_id}")
             continue
         transfers.append(spec)
+    if entry_id is not None and existing and missing:
+        errors.append("Missing financial integrator registry entries: " + ", ".join(missing))
     if errors:
         raise ValueError("; ".join(errors))
     return tuple(transfers)
 
 
-def legacy_energy_yaml_ids(config: Mapping[str, Any]) -> set[str]:
+def legacy_energy_yaml_ids(
+    config: Mapping[str, Any], specs: tuple[EnergyIntegratorSpec, ...] = ENERGY_INTEGRATORS
+) -> set[str]:
     """Find the legacy integrators even in merged packages or named sensor blocks."""
-    keys = {spec.key for spec in ENERGY_INTEGRATORS}
+    keys = {spec.legacy_unique_id for spec in specs}
     return {
         item["unique_id"]
         for domain, items in config.items()
@@ -102,10 +120,10 @@ def legacy_energy_yaml_ids(config: Mapping[str, Any]) -> set[str]:
     }
 
 
-def valid_energy_restore(data: Any, source: str) -> bool:
-    """Check that the legacy integrator can restore its numeric kWh total."""
+def valid_energy_restore(data: Any, source: str, unit: str = "kWh") -> bool:
+    """Check that the legacy integrator can restore its numeric total."""
     if (
-        data is None or data.native_unit_of_measurement != "kWh"
+        data is None or data.native_unit_of_measurement != unit
         or data.source_entity != source
     ):
         return False
@@ -118,7 +136,7 @@ def valid_energy_restore(data: Any, source: str) -> bool:
     return value.is_finite() and last_valid.is_finite()
 
 
-TemplateSpec = TypeVar("TemplateSpec", YesterdayEnergySpec, WeightedEstimateSpec)
+TemplateSpec = TypeVar("TemplateSpec", YesterdayEnergySpec, WeightedEstimateSpec, DailyCostSpec)
 
 
 def template_transfer_plan(
@@ -206,3 +224,17 @@ def weighted_estimate_transfer_plan(
 def legacy_weighted_estimate_yaml_ids(config: Mapping[str, Any]) -> set[str]:
     """Find only the two weighted estimate templates."""
     return legacy_template_yaml_ids(config, WEIGHTED_ESTIMATES)
+
+
+def financial_transfer_plan(
+    registry: "EntityRegistry", loaded_entities: Collection[str], entry_id: str
+) -> tuple[EnergyIntegratorSpec, ...]:
+    """Validate all three lifetime monetary counters as a group."""
+    return energy_transfer_plan(registry, loaded_entities, FINANCIAL_INTEGRATORS, entry_id)
+
+
+def daily_cost_transfer_plan(
+    registry: "EntityRegistry", loaded_entities: Collection[str], entry_id: str
+) -> tuple[DailyCostSpec, ...]:
+    """Validate the daily cost template's original registry identity."""
+    return template_transfer_plan(registry, loaded_entities, entry_id, (DAILY_COST,), "daily cost")
