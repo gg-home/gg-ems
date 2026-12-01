@@ -1,9 +1,11 @@
-"""Read-only checks for native EMS entity ID migration conflicts."""
+"""Preflight checks for native EMS entity ID migration conflicts."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping
+from decimal import Decimal, InvalidOperation
+from typing import Any
 from typing import TYPE_CHECKING
 
-from .const import DOMAIN
+from .const import DOMAIN, ENERGY_INTEGRATORS, EnergyIntegratorSpec
 
 if TYPE_CHECKING:
     from homeassistant.core import StateMachine
@@ -42,3 +44,72 @@ def entity_id_conflicts(
             + ", ".join(renamed)
         )
     return "; ".join(messages) if messages else None
+
+
+def energy_transfer_plan(
+    registry: "EntityRegistry", loaded_entities: Collection[str]
+) -> tuple[EnergyIntegratorSpec, ...]:
+    """Identify only the two renamed YAML integrators eligible for handover.
+
+    Never take over an active entity, a UI helper, or a different integration.
+    The original registry entries must not have been deleted.
+    """
+    transfers = []
+    errors = []
+    for spec in ENERGY_INTEGRATORS:
+        legacy_id = registry.async_get_entity_id("sensor", "integration", spec.key)
+        if legacy_id is None:
+            continue
+        if legacy_id != spec.entity_id:
+            errors.append(f"Rename {legacy_id} to {spec.entity_id} in Home Assistant")
+            continue
+        legacy = registry.async_get(legacy_id)
+        if (
+            legacy is None or legacy.platform != "integration"
+            or legacy.unique_id != spec.key or legacy.config_entry_id is not None
+        ):
+            errors.append(f"{legacy_id} is not the expected legacy YAML integrator")
+            continue
+        native_id = registry.async_get_entity_id("sensor", DOMAIN, spec.unique_id)
+        if native_id is not None:
+            errors.append(f"Native EMS identity already exists: {native_id}")
+            continue
+        if legacy_id in loaded_entities:
+            errors.append(f"Remove the YAML definition and restart: {legacy_id}")
+            continue
+        transfers.append(spec)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return tuple(transfers)
+
+
+def legacy_energy_yaml_ids(config: Mapping[str, Any]) -> set[str]:
+    """Find the legacy integrators even in merged packages or named sensor blocks."""
+    keys = {spec.key for spec in ENERGY_INTEGRATORS}
+    return {
+        item["unique_id"]
+        for domain, items in config.items()
+        if isinstance(domain, str) and domain.split(" ", 1)[0] == "sensor"
+        and isinstance(items, list)
+        for item in items
+        if isinstance(item, Mapping)
+        and item.get("platform") == "integration"
+        and isinstance(item.get("unique_id"), str)
+        and item["unique_id"] in keys
+    }
+
+
+def valid_energy_restore(data: Any, source: str) -> bool:
+    """Check that the legacy integrator can restore its numeric kWh total."""
+    if (
+        data is None or data.native_unit_of_measurement != "kWh"
+        or data.source_entity != source
+    ):
+        return False
+    try:
+        # Match the core IntegrationSensor restore behavior.
+        value = Decimal(str(data.native_value or data.last_valid_state))
+        last_valid = Decimal(str(data.last_valid_state))
+    except (InvalidOperation, TypeError, ValueError):
+        return False
+    return value.is_finite() and last_valid.is_finite()
