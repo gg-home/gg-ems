@@ -10,7 +10,7 @@ from .const import DOMAIN
 class EmsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Set up the EMS integration."""
 
-    VERSION = 1
+    VERSION = 2
 
     async def async_step_user(self, user_input=None):
         await self.async_set_unique_id(DOMAIN)

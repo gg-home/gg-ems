@@ -14,6 +14,7 @@ from .const import (
 from .controller import EmsController
 from .entity_identity import entity_id_conflicts
 from .meter_specs import METER_ENTITIES
+from .naming_migration import async_rename_entities
 from .meters import register_meter_calibration, register_meter_groups, unregister_meter_groups
 from .sensor import SENSORS
 from .statistics_specs import STATISTICS_SENSORS
@@ -33,6 +34,14 @@ ENTITY_IDS = (
     *(spec.entity_id for spec in METER_ENTITIES),
     *(spec.entity_id for spec in STATISTICS_SENSORS),
 )
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate existing native EMS entity identities to the naming standard."""
+    if entry.version == 1:
+        await async_rename_entities(hass, entry)
+        hass.config_entries.async_update_entry(entry, version=2)
+    return entry.version == 2
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

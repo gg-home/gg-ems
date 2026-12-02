@@ -36,12 +36,12 @@ class EntitySpecificationTests(unittest.TestCase):
 
     def test_meter_scope_and_tariff_options(self):
         self.assertEqual(PV_TARIFFS, (
-            "pv_peek", "pv_offpeek", "non_pv_peek", "non_pv_peek_pre_pv", "non_pv_offpeek",
+            "pv_peak", "pv_offpeak", "non_pv_peak", "non_pv_peak_pre_pv", "non_pv_offpeak",
         ))
         self.assertEqual(len(METERS), 4)
         self.assertEqual(len(METER_ENTITIES), 19)
         self.assertEqual(sum(s.domain == "sensor" for s in METER_ENTITIES), 16)
-        self.assertEqual(METER_ENTITIES[0].entity_id, "sensor.ems_pv_energy_production_daily")
+        self.assertEqual(METER_ENTITIES[0].entity_id, "sensor.ems_pv_energy_daily")
         self.assertEqual(METER_SELECTORS, (
             "select.ems_load_energy_daily", "select.ems_essential_load_energy_daily",
             "select.ems_non_essential_load_energy_daily",
@@ -51,12 +51,12 @@ class EntitySpecificationTests(unittest.TestCase):
 
     def test_statistics_settings(self):
         expected = (
-            ("load_energy_non_pv_peek_pre_pv_7d_max", "sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv", "value_max", 7),
-            ("load_energy_non_pv_peek_pre_pv_7d_mean", "sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv", "mean", 7),
-            ("essential_load_energy_pv_peek_7d_max", "sensor.ems_essential_load_energy_yesterday_pv_peek", "value_max", 7),
-            ("essential_load_energy_pv_peek_7d_mean", "sensor.ems_essential_load_energy_yesterday_pv_peek", "mean", 7),
-            ("load_energy_non_pv_peek_pre_pv_3d_max", "sensor.ems_load_energy_yesterday_non_pv_peek_pre_pv", "value_max", 3),
-            ("load_energy_pv_peek_3d_mean", "sensor.ems_load_energy_daily_pv_peek", "mean", 3),
+            ("load_energy_non_pv_peak_pre_pv_7d_max", "sensor.ems_load_energy_yesterday_non_pv_peak_pre_pv", "value_max", 7),
+            ("load_energy_non_pv_peak_pre_pv_7d_mean", "sensor.ems_load_energy_yesterday_non_pv_peak_pre_pv", "mean", 7),
+            ("essential_load_energy_pv_peak_7d_max", "sensor.ems_essential_load_energy_yesterday_pv_peak", "value_max", 7),
+            ("essential_load_energy_pv_peak_7d_mean", "sensor.ems_essential_load_energy_yesterday_pv_peak", "mean", 7),
+            ("load_energy_non_pv_peak_pre_pv_3d_max", "sensor.ems_load_energy_yesterday_non_pv_peak_pre_pv", "value_max", 3),
+            ("load_energy_pv_peak_3d_mean", "sensor.ems_load_energy_daily_pv_peak", "mean", 3),
         )
         self.assertEqual(tuple(
             (s.key, s.source, s.characteristic, s.max_age_days) for s in STATISTICS_SENSORS
@@ -70,7 +70,7 @@ class EntitySpecificationTests(unittest.TestCase):
         for spec in WEIGHTED_ESTIMATES:
             self.assertEqual(spec.mean_source, spec.entity_id.replace("_p90", "_mean"))
             self.assertEqual(spec.max_source, spec.entity_id.replace("_p90", "_max"))
-        self.assertEqual(DAILY_COST.entity_id, "sensor.ems_daily_grid_energy_cost")
+        self.assertEqual(DAILY_COST.entity_id, "sensor.ems_grid_cost_daily")
         self.assertEqual(SEASON_MODE_ENTITY_ID, "select.ems_season_mode")
         self.assertEqual(SEASON_MODES, ("Winter", "Summer"))
 

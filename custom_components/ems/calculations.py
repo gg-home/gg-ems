@@ -84,12 +84,12 @@ def pv_window_state(current: bool, power: float, sun_valid: bool) -> bool:
 def pv_tariff(pv: bool, offpeak: bool, azimuth: float) -> str:
     """Return the stable utility-meter tariff option."""
     if not offpeak and not pv and azimuth < 180:
-        return "non_pv_peek_pre_pv"
+        return "non_pv_peak_pre_pv"
     return {
-        (True, False): "pv_peek",
-        (False, False): "non_pv_peek",
-        (True, True): "pv_offpeek",
-        (False, True): "non_pv_offpeek",
+        (True, False): "pv_peak",
+        (False, False): "non_pv_peak",
+        (True, True): "pv_offpeak",
+        (False, True): "non_pv_offpeak",
     }[(pv, offpeak)]
 
 

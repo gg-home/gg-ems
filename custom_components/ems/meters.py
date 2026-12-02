@@ -12,7 +12,8 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_platform_entity_service
 
 from .const import DOMAIN
-from .meter_specs import METERS, METER_ENTITIES
+from .meter_specs import METERS, METER_ENTITIES, TARIFF_NAMES
+from .naming import PV_TARIFF_RENAMES
 
 
 def register_meter_groups(hass: HomeAssistant) -> None:
@@ -42,7 +43,7 @@ def meter_sensors(hass: HomeAssistant) -> list[UtilityMeterSensor]:
         if spec.domain != "sensor":
             continue
         meter = spec.meter
-        name = f"{meter.name} {spec.tariff}" if spec.tariff else meter.name
+        name = f"{meter.name} {TARIFF_NAMES[spec.tariff]}" if spec.tariff else meter.name
         sensor = UtilityMeterSensor(
             cron_pattern=None, delta_values=False, meter_offset=timedelta(0),
             meter_type="daily", name=name, net_consumption=False,
@@ -57,13 +58,25 @@ def meter_sensors(hass: HomeAssistant) -> list[UtilityMeterSensor]:
     return sensors
 
 
+class EmsTariffSelect(TariffSelect):
+    """Restore corrected tariff options without changing the saved selection."""
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        previous = await self.async_get_last_state()
+        if previous is not None:
+            corrected = PV_TARIFF_RENAMES.get(previous.state, previous.state)
+            if corrected in self.options:
+                self._current_tariff = corrected
+
+
 def tariff_selectors() -> list[TariffSelect]:
     """Create the three tariff selectors with the unchanged option set."""
     selectors = []
     for spec in METER_ENTITIES:
         if spec.domain != "select":
             continue
-        selector = TariffSelect(
+        selector = EmsTariffSelect(
             name=spec.meter.name, tariffs=list(spec.meter.tariffs),
             yaml_slug=spec.unique_id, unique_id=spec.unique_id,
         )
