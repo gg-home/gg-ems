@@ -6,6 +6,7 @@ from homeassistant.components.integration.sensor import IntegrationSensor
 from homeassistant.const import UnitOfTime
 
 from .const import EnergyIntegratorSpec
+from .devices import device_info
 
 
 def energy_integrator(spec: EnergyIntegratorSpec) -> IntegrationSensor:
@@ -23,5 +24,6 @@ def energy_integrator(spec: EnergyIntegratorSpec) -> IntegrationSensor:
                           if spec.max_sub_interval_minutes is not None else None),
     )
     sensor.entity_id = spec.entity_id
+    sensor._attr_device_info = device_info(spec.device_key)
     return sensor
 

@@ -3,10 +3,13 @@
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import SEASON_MODE_ENTITY_ID, SEASON_MODES
+from .devices import device_info
+from .device_specs import CONTROLLER
 from .meters import tariff_selectors
 
 
@@ -27,6 +30,8 @@ class EmsSeasonMode(SelectEntity, RestoreEntity):
     _attr_options = list(SEASON_MODES)
     _attr_current_option = SEASON_MODES[0]
     _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_device_info = device_info(CONTROLLER)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

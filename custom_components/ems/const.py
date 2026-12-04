@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from .device_specs import CONSUMPTION, ECONOMICS
+
 DOMAIN = "ems"
 ACTIVITY_ENTITY_ID = "sensor.ems_activity"
 SEASON_MODE_ENTITY_ID = "select.ems_season_mode"
@@ -42,6 +44,7 @@ class EnergyIntegratorSpec:
     key: str
     name: str
     source: str
+    device_key: str
     method: str = "trapezoidal"
     round_digits: int = 3
     unit_prefix: str | None = "k"
@@ -60,10 +63,12 @@ ENERGY_INTEGRATORS = (
     EnergyIntegratorSpec(
         "essential_load_energy", "EMS Essential Load Energy",
         "sensor.ems_essential_load_power",
+        CONSUMPTION,
     ),
     EnergyIntegratorSpec(
         "non_essential_load_energy", "EMS Non-Essential Load Energy",
         "sensor.non_essentials_power",
+        CONSUMPTION,
     ),
 )
 
@@ -147,18 +152,21 @@ FINANCIAL_INTEGRATORS = (
     EnergyIntegratorSpec(
         "energy_savings_lifetime", "EMS Energy Savings Lifetime",
         "sensor.ems_instant_savings_rate",
+        ECONOMICS,
         method="left", round_digits=2, unit_prefix=None,
         max_sub_interval_minutes=None,
     ),
     EnergyIntegratorSpec(
         "grid_cost_lifetime", "EMS Grid Cost Lifetime",
         "sensor.ems_grid_cost_rate",
+        ECONOMICS,
         method="left", round_digits=2, unit_prefix=None,
         max_sub_interval_minutes=None,
     ),
     EnergyIntegratorSpec(
         "grid_reference_cost_lifetime", "EMS Grid Reference Cost Lifetime",
         "sensor.ems_grid_reference_cost_rate",
+        ECONOMICS,
         method="left", round_digits=2, unit_prefix=None,
         max_sub_interval_minutes=None,
     ),

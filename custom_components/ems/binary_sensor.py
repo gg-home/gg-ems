@@ -13,11 +13,13 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
-from .calculations import is_offpeak, pv_window_state, sun_in_window
 from .const import (
     OFFPEAK_WINDOW, PV_OFF_WATTS, PV_ON_WATTS, PV_POWER,
     PV_POWER_DELAY, PV_WINDOW, SUN, SUN_DELAY,
 )
+from .calculations import is_offpeak, pv_window_state, sun_in_window
+from .devices import device_info
+from .device_specs import GRID, SOLAR
 from .readings import Readings
 
 
@@ -35,6 +37,7 @@ class GridOffpeakWindow(BinarySensorEntity):
     _attr_unique_id = "ems_grid_offpeak_window"
     _attr_should_poll = False
     entity_id = OFFPEAK_WINDOW
+    _attr_device_info = device_info(GRID)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -62,6 +65,7 @@ class PvHoursWindow(BinarySensorEntity, RestoreEntity):
     _attr_unique_id = "ems_pv_hours_window"
     _attr_should_poll = False
     entity_id = PV_WINDOW
+    _attr_device_info = device_info(SOLAR)
 
     def __init__(self) -> None:
         self._conditions: dict[str, bool] = {}

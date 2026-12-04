@@ -18,6 +18,9 @@ from ems.const import (
 )
 from ems.meter_specs import METERS, METER_ENTITIES, METER_SELECTORS, PV_TARIFFS
 from ems.statistics_specs import STATISTICS_SENSORS
+from ems.device_specs import (
+    BATTERY, CONSUMPTION, CONTROLLER, DEVICE_NAMES, ECONOMICS, GRID, SOLAR,
+)
 
 
 class EntitySpecificationTests(unittest.TestCase):
@@ -83,3 +86,23 @@ class EntitySpecificationTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(all(spec.unique_id.startswith("ems_") for spec in specs))
         self.assertTrue(all(spec.entity_id.split(".", 1)[1] == spec.unique_id for spec in specs))
+
+    def test_logical_device_specs_use_known_responsibilities(self):
+        self.assertEqual(len(DEVICE_NAMES), 6)
+        self.assertEqual(set(DEVICE_NAMES.values()), {
+            "EMS Controller", "EMS Battery", "EMS Solar", "EMS Grid",
+            "EMS Consumption", "EMS Economics",
+        })
+        self.assertEqual(
+            tuple(spec.device_key for spec in (*ENERGY_INTEGRATORS, *FINANCIAL_INTEGRATORS)),
+            (CONSUMPTION, CONSUMPTION, ECONOMICS, ECONOMICS, ECONOMICS),
+        )
+        self.assertEqual(
+            tuple(meter.device_key for meter in METERS),
+            (SOLAR, CONSUMPTION, CONSUMPTION, CONSUMPTION),
+        )
+        self.assertTrue(all(spec.device_key == CONSUMPTION for spec in STATISTICS_SENSORS))
+        self.assertEqual(
+            {CONTROLLER, BATTERY, SOLAR, GRID, CONSUMPTION, ECONOMICS},
+            set(DEVICE_NAMES),
+        )
