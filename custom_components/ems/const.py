@@ -20,6 +20,11 @@ NIGHT_TARGET = "sensor.ems_battery_night_charge_target_soc"
 EVN_SELECTOR = "select.daily_energy_evn"
 PV_TARIFF_LABEL = "has_pv_tariffs"
 
+CONF_PEAK_PRICE_ENTITY = "peak_price_entity"
+CONF_OFFPEAK_PRICE_ENTITY = "offpeak_price_entity"
+LEGACY_PEAK_PRICE_ENTITY = "input_number.energy_price_peak"
+LEGACY_OFFPEAK_PRICE_ENTITY = "input_number.energy_price_offpeak"
+
 NIGHT_TARGET_SOC = 90.0
 DAY_TARGET_SOC = 100.0
 MIN_SOC = 15.0
