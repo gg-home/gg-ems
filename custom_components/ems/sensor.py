@@ -19,10 +19,14 @@ from .const import (
     DAILY_COST, FINANCIAL_INTEGRATORS,
 )
 from .energy import energy_integrator
+from .devices import device_info
 from .meters import meter_sensors
 from .readings import Readings
 from .rolling_statistics import statistics_sensor
 from .statistics_specs import STATISTICS_SENSORS
+from .device_specs import (
+    BATTERY, CONSUMPTION, ECONOMICS, GRID, SOLAR, CONTROLLER,
+)
 
 _LOGGER = logging.getLogger(__name__)
 TOTAL_CAPACITY = "input_number.ems_battery_total_capacity_kwh"
@@ -66,9 +70,11 @@ class SensorSpec:
     unit: str
     sources: tuple[str, ...]
     calculate: Callable[[Readings], float]
+    device_key: str
     device_class: SensorDeviceClass | None = None
     state_class: SensorStateClass | None = None
     icon: str | None = None
+    entity_category: EntityCategory | None = None
 
     @property
     def entity_id(self) -> str:
@@ -121,64 +127,77 @@ SENSORS = (
                lambda r: calc.daily_grid_energy_cost(
                    r.number(EVN_PEAK_ENERGY), r.number(EVN_OFFPEAK_ENERGY),
                    r.number(PEAK_PRICE), r.number(OFFPEAK_PRICE)),
-               SensorDeviceClass.MONETARY, SensorStateClass.TOTAL),
+               device_key=ECONOMICS, device_class=SensorDeviceClass.MONETARY,
+               state_class=SensorStateClass.TOTAL),
     *(SensorSpec(spec.key, spec.name, "kWh", (spec.mean_source, spec.max_source),
-                 weighted_estimate_calculation(spec.mean_source, spec.max_source))
+                 weighted_estimate_calculation(spec.mean_source, spec.max_source),
+                 device_key=CONSUMPTION)
       for spec in WEIGHTED_ESTIMATES),
     *(SensorSpec(spec.key, spec.name, "kWh", (spec.source,),
-                 yesterday_calculation(spec.source)) for spec in YESTERDAY_SENSORS),
+                 yesterday_calculation(spec.source), device_key=CONSUMPTION)
+      for spec in YESTERDAY_SENSORS),
     SensorSpec("excluded_energy_yesterday", "Excluded Energy Yesterday", "kWh",
-               EXCLUDED_SOURCES, lambda r: sum(r.number(e) for e in EXCLUDED_SOURCES)),
+               EXCLUDED_SOURCES, lambda r: sum(r.number(e) for e in EXCLUDED_SOURCES),
+               device_key=CONSUMPTION, entity_category=EntityCategory.DIAGNOSTIC),
     SensorSpec("battery_usable_capacity", "Battery Usable Capacity", "kWh",
                (TOTAL_CAPACITY, EMPTY_PERCENTAGE),
-               lambda r: calc.usable_capacity(r.number(TOTAL_CAPACITY), r.number(EMPTY_PERCENTAGE))),
+               lambda r: calc.usable_capacity(r.number(TOTAL_CAPACITY), r.number(EMPTY_PERCENTAGE)),
+               device_key=BATTERY),
     SensorSpec("battery_night_charge_target_soc", "Battery Night Charge Target SOC", "%",
                (USABLE, BATTERY_SOC, YESTERDAY_PV, EXCLUDED, PRE_PV, FORECAST),
-               night_target, icon="mdi:battery-sync"),
+               night_target, icon="mdi:battery-sync", device_key=BATTERY),
     SensorSpec("grid_cost_rate", "Grid Cost Rate", "€/h",
                (GRID_POWER, *PRICE_SOURCES),
                lambda r: r.number(GRID_POWER) / 1000 * tariff_price(r),
-               state_class=MEASUREMENT),
+               state_class=MEASUREMENT, device_key=ECONOMICS),
     SensorSpec("grid_reference_cost_rate", "Grid Reference Cost Rate", "€/h",
                (LOAD_POWER, *PRICE_SOURCES),
                lambda r: r.number(LOAD_POWER) / 1000 * tariff_price(r),
-               state_class=MEASUREMENT),
+               state_class=MEASUREMENT, device_key=ECONOMICS),
     SensorSpec("instant_savings_rate", "Instant Savings Rate", "€/h",
                (REFERENCE_RATE, GRID_RATE),
                lambda r: round(r.number(REFERENCE_RATE) - r.number(GRID_RATE), 10),
-               state_class=MEASUREMENT),
+               state_class=MEASUREMENT, device_key=ECONOMICS),
     SensorSpec("battery_night_charge_required_energy", "Battery Night Charge Required Energy", "kWh",
                (BATTERY_SOC, NIGHT_TARGET),
-               lambda r: calc.required_night_energy(r.number(BATTERY_SOC), r.number(NIGHT_TARGET))),
+               lambda r: calc.required_night_energy(r.number(BATTERY_SOC), r.number(NIGHT_TARGET)),
+               device_key=BATTERY),
     SensorSpec("battery_night_charge_required_hours", "Battery Night Charge Required Hours", "h",
-               (REQUIRED_NIGHT,), lambda r: calc.required_charge_hours(r.number(REQUIRED_NIGHT))),
+               (REQUIRED_NIGHT,), lambda r: calc.required_charge_hours(r.number(REQUIRED_NIGHT)),
+               device_key=BATTERY),
     SensorSpec("house_power", "House Power", "W",
                (PV_POWER, GRID_POWER, "sensor.ss_battery_power"),
                lambda r: r.number(PV_POWER) + r.number(GRID_POWER)
                + max(r.number("sensor.ss_battery_power"), 0),
-               SensorDeviceClass.POWER, MEASUREMENT),
+               device_key=CONSUMPTION, device_class=SensorDeviceClass.POWER,
+               state_class=MEASUREMENT),
     SensorSpec("battery_energy_needed_today", "Battery Energy Needed Today", "kWh",
                (USABLE, BATTERY_SOC),
-               lambda r: calc.battery_energy_needed(r.number(USABLE), r.number(BATTERY_SOC), DAY_TARGET_SOC)),
+               lambda r: calc.battery_energy_needed(r.number(USABLE), r.number(BATTERY_SOC), DAY_TARGET_SOC),
+               device_key=BATTERY),
     SensorSpec("essential_load_power", "Essential Load Power", "W",
                (LOAD_POWER, NONESSENTIAL),
                lambda r: calc.essential_load(r.number(LOAD_POWER), r.number(NONESSENTIAL)),
-               SensorDeviceClass.POWER, MEASUREMENT),
+               device_key=CONSUMPTION, device_class=SensorDeviceClass.POWER,
+               state_class=MEASUREMENT),
     SensorSpec("pv_surplus_power", "PV Surplus Power", "W",
                (PV_POWER, ESSENTIAL), lambda r: max(r.number(PV_POWER) - r.number(ESSENTIAL), 0),
-               SensorDeviceClass.POWER, MEASUREMENT),
+               device_key=SOLAR, device_class=SensorDeviceClass.POWER,
+               state_class=MEASUREMENT),
     SensorSpec("pv_available_load_power", "PV Available Load Power", "W",
                (PV_POWER, ESSENTIAL, NONESSENTIAL),
                lambda r: round(r.number(PV_POWER) - r.number(ESSENTIAL) - r.number(NONESSENTIAL)),
-               SensorDeviceClass.POWER, MEASUREMENT),
+               device_key=SOLAR, device_class=SensorDeviceClass.POWER,
+               state_class=MEASUREMENT),
     SensorSpec("essential_energy_remaining_pv_peak", "Essential Energy Remaining PV Peak", "kWh",
                (ESSENTIAL_ESTIMATE, ESSENTIAL_CONSUMED),
-               lambda r: round(max(r.number(ESSENTIAL_ESTIMATE) - r.number(ESSENTIAL_CONSUMED), 0), 2)),
+               lambda r: round(max(r.number(ESSENTIAL_ESTIMATE) - r.number(ESSENTIAL_CONSUMED), 0), 2),
+               device_key=CONSUMPTION),
     SensorSpec("pv_discretionary_energy_remaining", "PV Discretionary Energy Remaining", "kWh",
                (PV_REMAINING, ESSENTIAL_REMAINING, BATTERY_NEEDED),
                lambda r: calc.discretionary_energy(
                    r.number(PV_REMAINING), r.number(ESSENTIAL_REMAINING), r.number(BATTERY_NEEDED)),
-               state_class=MEASUREMENT),
+               state_class=MEASUREMENT, device_key=SOLAR),
 )
 
 
@@ -204,6 +223,7 @@ class EmsActivitySensor(SensorEntity):
     _attr_name = "EMS Activity"
     _attr_icon = "mdi:timeline-text-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_device_info = device_info(CONTROLLER)
     _attr_should_poll = False
     _attr_native_value = "Ready"
 
@@ -222,6 +242,8 @@ class EmsSensor(SensorEntity):
         self._attr_device_class = spec.device_class
         self._attr_state_class = spec.state_class
         self._attr_icon = spec.icon
+        self._attr_device_info = device_info(spec.device_key)
+        self._attr_entity_category = spec.entity_category
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

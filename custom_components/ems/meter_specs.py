@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from .device_specs import CONSUMPTION, SOLAR
+
 PV_TARIFFS = (
     "pv_peak", "pv_offpeak", "non_pv_peak", "non_pv_peak_pre_pv", "non_pv_offpeak",
 )
@@ -12,6 +14,7 @@ class MeterSpec:
     key: str
     name: str
     source: str
+    device_key: str
     tariffs: tuple[str, ...] = ()
 
     @property
@@ -41,13 +44,13 @@ class MeterEntitySpec:
 
 METERS = (
     MeterSpec("pv_energy_daily", "EMS PV Energy Daily",
-              "sensor.ss_day_pv_energy"),
+              "sensor.ss_day_pv_energy", SOLAR),
     MeterSpec("load_energy_daily", "EMS Load Energy Daily",
-              "sensor.ss_total_load_energy", PV_TARIFFS),
+              "sensor.ss_total_load_energy", CONSUMPTION, PV_TARIFFS),
     MeterSpec("essential_load_energy_daily", "EMS Essential Load Energy Daily",
-              "sensor.ems_essential_load_energy", PV_TARIFFS),
+              "sensor.ems_essential_load_energy", CONSUMPTION, PV_TARIFFS),
     MeterSpec("non_essential_load_energy_daily", "EMS Non-Essential Load Energy Daily",
-              "sensor.ems_non_essential_load_energy", PV_TARIFFS),
+              "sensor.ems_non_essential_load_energy", CONSUMPTION, PV_TARIFFS),
 )
 
 

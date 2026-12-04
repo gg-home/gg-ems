@@ -3,7 +3,9 @@
 from datetime import timedelta
 
 from homeassistant.components.statistics.sensor import StatisticsSensor
+from homeassistant.helpers.entity import EntityCategory
 
+from .devices import device_info
 from .statistics_specs import StatisticsSpec
 
 
@@ -21,5 +23,7 @@ def statistics_sensor(spec: StatisticsSpec) -> StatisticsSensor:
         percentile=50,
     )
     sensor.entity_id = spec.entity_id
+    sensor._attr_device_info = device_info(spec.device_key)
+    sensor._attr_entity_category = EntityCategory.DIAGNOSTIC
     return sensor
 

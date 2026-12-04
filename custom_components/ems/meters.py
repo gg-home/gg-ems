@@ -8,12 +8,15 @@ from homeassistant.components.utility_meter.select import TariffSelect
 from homeassistant.components.utility_meter.sensor import UtilityMeterSensor
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_platform_entity_service
 
 from .const import DOMAIN
+from .devices import device_info
 from .meter_specs import METERS, METER_ENTITIES, TARIFF_NAMES
 from .naming import PV_TARIFF_RENAMES
+from .device_specs import CONSUMPTION
 
 
 def register_meter_groups(hass: HomeAssistant) -> None:
@@ -53,6 +56,7 @@ def meter_sensors(hass: HomeAssistant) -> list[UtilityMeterSensor]:
             sensor_always_available=False, suggested_entity_id=spec.entity_id,
         )
         sensor._attr_translation_key = None
+        sensor._attr_device_info = device_info(meter.device_key)
         hass.data[DATA_UTILITY][meter.native_key][DATA_TARIFF_SENSORS].append(sensor)
         sensors.append(sensor)
     return sensors
@@ -60,6 +64,8 @@ def meter_sensors(hass: HomeAssistant) -> list[UtilityMeterSensor]:
 
 class EmsTariffSelect(TariffSelect):
     """Restore corrected tariff options without changing the saved selection."""
+
+    _attr_entity_category = EntityCategory.CONFIG
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -81,6 +87,7 @@ def tariff_selectors() -> list[TariffSelect]:
             yaml_slug=spec.unique_id, unique_id=spec.unique_id,
         )
         selector._attr_translation_key = None
+        selector._attr_device_info = device_info(CONSUMPTION)
         selectors.append(selector)
     return selectors
 
