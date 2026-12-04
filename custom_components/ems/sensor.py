@@ -16,7 +16,7 @@ from . import calculations as calc
 from .const import (
     ACTIVITY_ENTITY_ID, BATTERY_SOC, DAY_TARGET_SOC, ENERGY_INTEGRATORS, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
     NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER, YESTERDAY_SENSORS, WEIGHTED_ESTIMATES,
-    DAILY_COST, FINANCIAL_INTEGRATORS,
+    DAILY_COST, FINANCIAL_INTEGRATORS, CONF_OFFPEAK_PRICE_ENTITY, CONF_PEAK_PRICE_ENTITY,
 )
 from .energy import energy_integrator
 from .devices import device_info
@@ -36,8 +36,8 @@ EXCLUDED = "sensor.ems_excluded_energy_yesterday"
 PRE_PV = "sensor.ems_load_energy_non_pv_peak_pre_pv_7d_p90"
 YESTERDAY_PV = "sensor.ems_load_energy_yesterday_pv_peak"
 FORECAST = "sensor.solcast_pv_forecast_forecast_today"
-PEAK_PRICE = "input_number.energy_price_peak"
-OFFPEAK_PRICE = "input_number.energy_price_offpeak"
+PEAK_PRICE = "ems_config:peak_price"
+OFFPEAK_PRICE = "ems_config:offpeak_price"
 EVN_PEAK_ENERGY = "sensor.daily_energy_evn_peak"
 EVN_OFFPEAK_ENERGY = "sensor.daily_energy_evn_offpeak"
 GRID_POWER = "sensor.ss_grid_ct_power"
@@ -83,8 +83,12 @@ class SensorSpec:
 
 def tariff_price(readings: Readings) -> float:
     """Select the tariff price for signed-power accounting."""
-    entity = PEAK_PRICE if readings.is_state(OFFPEAK_WINDOW, "off") else OFFPEAK_PRICE
-    return readings.number(entity)
+    entity = (
+        readings.peak_price_entity
+        if readings.is_state(OFFPEAK_WINDOW, "off")
+        else readings.offpeak_price_entity
+    )
+    return readings.number_required(entity)
 
 
 def night_target(readings: Readings) -> float:
@@ -125,8 +129,11 @@ SENSORS = (
     SensorSpec(DAILY_COST.key, DAILY_COST.name, "€",
                (EVN_PEAK_ENERGY, EVN_OFFPEAK_ENERGY, PEAK_PRICE, OFFPEAK_PRICE),
                lambda r: calc.daily_grid_energy_cost(
-                   r.number(EVN_PEAK_ENERGY), r.number(EVN_OFFPEAK_ENERGY),
-                   r.number(PEAK_PRICE), r.number(OFFPEAK_PRICE)),
+                   r.number(EVN_PEAK_ENERGY),
+                   r.number(EVN_OFFPEAK_ENERGY),
+                   r.number_required(r.peak_price_entity),
+                   r.number_required(r.offpeak_price_entity),
+               ),
                device_key=ECONOMICS, device_class=SensorDeviceClass.MONETARY,
                state_class=SensorStateClass.TOTAL),
     *(SensorSpec(spec.key, spec.name, "kWh", (spec.mean_source, spec.max_source),
@@ -205,9 +212,15 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Create native EMS calculation and accumulated energy entities."""
+    peak_price_entity = entry.options.get(
+        CONF_PEAK_PRICE_ENTITY, entry.data[CONF_PEAK_PRICE_ENTITY]
+    )
+    offpeak_price_entity = entry.options.get(
+        CONF_OFFPEAK_PRICE_ENTITY, entry.data[CONF_OFFPEAK_PRICE_ENTITY]
+    )
     async_add_entities([
         EmsActivitySensor(),
-        *(EmsSensor(spec) for spec in SENSORS),
+        *(EmsSensor(spec, peak_price_entity, offpeak_price_entity) for spec in SENSORS),
         *(energy_integrator(spec) for spec in (*ENERGY_INTEGRATORS, *FINANCIAL_INTEGRATORS)),
         *meter_sensors(hass),
     ])
@@ -233,8 +246,23 @@ class EmsSensor(SensorEntity):
 
     _attr_should_poll = False
 
-    def __init__(self, spec: SensorSpec) -> None:
+    def __init__(
+        self,
+        spec: SensorSpec,
+        peak_price_entity: str,
+        offpeak_price_entity: str,
+    ) -> None:
         self._spec = spec
+        self._peak_price_entity = peak_price_entity
+        self._offpeak_price_entity = offpeak_price_entity
+        self._source_entities = tuple(
+            peak_price_entity
+            if source == PEAK_PRICE
+            else offpeak_price_entity
+            if source == OFFPEAK_PRICE
+            else source
+            for source in spec.sources
+        )
         self.entity_id = spec.entity_id
         self._attr_unique_id = f"ems_{spec.key}"
         self._attr_name = f"EMS {spec.name}"
@@ -248,7 +276,9 @@ class EmsSensor(SensorEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
-            async_track_state_change_event(self.hass, self._spec.sources, self._source_changed)
+            async_track_state_change_event(
+                self.hass, self._source_entities, self._source_changed
+            )
         )
         self._recalculate()
 
@@ -260,7 +290,9 @@ class EmsSensor(SensorEntity):
     @callback
     def _recalculate(self) -> None:
         try:
-            self._attr_native_value = self._spec.calculate(Readings(self.hass))
+            self._attr_native_value = self._spec.calculate(
+                Readings(self.hass, self._peak_price_entity, self._offpeak_price_entity)
+            )
             self._attr_available = True
         except (ArithmeticError, ValueError) as err:
             self._attr_native_value = None

@@ -7,9 +7,21 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
-    ACTIVITY_ENTITY_ID, CHARGE_CAPACITY, CHARGE_MODE, DOMAIN, ENERGY_INTEGRATORS,
-    EVN_SELECTOR, FINANCIAL_INTEGRATORS, GRID_CHARGE_SWITCH, OFFPEAK_WINDOW,
-    PV_WINDOW, SEASON_MODE_ENTITY_ID,
+    ACTIVITY_ENTITY_ID,
+    CHARGE_CAPACITY,
+    CHARGE_MODE,
+    CONF_OFFPEAK_PRICE_ENTITY,
+    CONF_PEAK_PRICE_ENTITY,
+    LEGACY_OFFPEAK_PRICE_ENTITY,
+    LEGACY_PEAK_PRICE_ENTITY,
+    DOMAIN,
+    ENERGY_INTEGRATORS,
+    EVN_SELECTOR,
+    FINANCIAL_INTEGRATORS,
+    GRID_CHARGE_SWITCH,
+    OFFPEAK_WINDOW,
+    PV_WINDOW,
+    SEASON_MODE_ENTITY_ID,
 )
 from .controller import EmsController
 from .entity_identity import entity_id_conflicts
@@ -41,7 +53,17 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.version == 1:
         await async_rename_entities(hass, entry)
         hass.config_entries.async_update_entry(entry, version=2)
-    return entry.version == 2
+    if entry.version == 2:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={
+                **entry.data,
+                CONF_PEAK_PRICE_ENTITY: LEGACY_PEAK_PRICE_ENTITY,
+                CONF_OFFPEAK_PRICE_ENTITY: LEGACY_OFFPEAK_PRICE_ENTITY,
+            },
+            version=3,
+        )
+    return entry.version == 3
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

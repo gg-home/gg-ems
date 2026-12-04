@@ -3,11 +3,27 @@
     "step": {
       "user": {
         "title": "Set up EMS",
-        "description": "EMS controls your inverter and tariff selectors. Ensure the required external entities and battery settings are configured as described in the documentation, and no other controller manages the same equipment. Forecast updates remain externally managed."
+        "description": "Select the Home Assistant entities that provide your peak and off-peak electricity prices. Each entity must have a numeric state in €/kWh. Configure the required external equipment and battery entities as described in the documentation, and ensure no other controller manages the same equipment. Forecast updates remain externally managed.",
+        "data": {
+          "peak_price_entity": "Peak electricity price",
+          "offpeak_price_entity": "Off-peak electricity price"
+        }
       }
     },
     "abort": {
       "already_configured": "EMS is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Grid price entities",
+        "description": "Choose the entities that provide your peak and off-peak electricity prices. EMS will reload after you save these selections. Each entity must have a numeric state in €/kWh.",
+        "data": {
+          "peak_price_entity": "Peak electricity price",
+          "offpeak_price_entity": "Off-peak electricity price"
+        }
+      }
     }
   }
 }

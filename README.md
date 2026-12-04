@@ -15,7 +15,9 @@ or add this repository in HACS as an Integration custom repository. Restart
 Home Assistant, then add EMS in Settings > Devices & services.
 
 Read [the current configuration requirements](docs/configuration.md) before
-enabling EMS. External entity IDs and most parameters are fixed for now.
+enabling EMS. Most external entity IDs and operating parameters are fixed; the
+peak and off-peak price entities are selected during setup and can be changed
+from the integration's Configure menu.
 EMS writes to your inverter and tariff selectors; do not run another
 controller for the same equipment. Forecast updates are managed externally.
 

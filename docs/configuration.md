@@ -1,8 +1,9 @@
 # EMS configuration
 
-EMS currently uses fixed external entity IDs. Keep these inputs and services
-available; entity mappings and configurable operating parameters are planned
-separately. Do not define the native EMS sensors or tariff selectors in YAML.
+EMS uses fixed entity IDs for its external equipment and energy inputs. The
+peak and off-peak electricity price entities are selected in the EMS setup flow
+and can be changed later from the integration's **Configure** menu. Do not define
+the native EMS sensors or tariff selectors in YAML.
 
 ## Battery settings
 
@@ -44,7 +45,7 @@ input_number:
 | Inverter program 1 | `select.ss_prog1_charge`, `number.ss_prog1_capacity` |
 | Tariff selector | `select.daily_energy_evn` |
 | Daily grid energy by tariff | `sensor.daily_energy_evn_peak`, `sensor.daily_energy_evn_offpeak` |
-| Tariff prices | `input_number.energy_price_peak`, `input_number.energy_price_offpeak` |
+| Tariff prices | Selected during EMS setup; numeric sensor or input number, in €/kWh |
 | Forecast | `sensor.solcast_pv_forecast_forecast_today`, `sensor.solcast_pv_forecast_forecast_remaining_today` |
 | Sun position | `sun.sun` |
 | Excluded daily energy | `sensor.ecodan_heatpump_cooling_energy_consumption_yesterday`, `sensor.yard0_pool_heatpump_energy_yesterday`, `sensor.yard1_pool_pump_energy_yesterday` |
@@ -53,7 +54,10 @@ The inverter program selector must support `Allow Grid` and
 `No Grid or Gen`. The external EVN selector must support `peak` and
 `offpeak`. Additional compatible tariff selectors may carry the
 `has_pv_tariffs` label. Pool energy meters, the EVN utility meter,
-price helpers and forecast update automations are external to EMS.
+selected tariff price entities and forecast update automations are external to
+EMS. EMS reads the selected peak and off-peak prices for live cost rates, daily
+cost and lifetime accounting. Changing the selected entities reloads EMS
+without a Home Assistant restart.
 
 ## Recorder and local configuration
 
