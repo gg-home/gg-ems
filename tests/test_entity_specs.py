@@ -27,7 +27,7 @@ class EntitySpecificationTests(unittest.TestCase):
     def test_energy_and_financial_integrators(self):
         expected = (
             ("essential_load_energy", "sensor.ems_essential_load_power", "trapezoidal", 3, "k", 1),
-            ("non_essential_load_energy", "sensor.non_essentials_power", "trapezoidal", 3, "k", 1),
+            ("non_essential_load_energy", "ems_config:non_essential_load_power", "trapezoidal", 3, "k", 1),
             ("energy_savings_lifetime", "sensor.ems_instant_savings_rate", "left", 2, None, None),
             ("grid_cost_lifetime", "sensor.ems_grid_cost_rate", "left", 2, None, None),
             ("grid_reference_cost_lifetime", "sensor.ems_grid_reference_cost_rate", "left", 2, None, None),
