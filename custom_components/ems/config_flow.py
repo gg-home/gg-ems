@@ -1,4 +1,4 @@
-"""Single-instance EMS configuration flow."""
+"""EMS configuration and options flows."""
 
 import voluptuous as vol
 
@@ -7,52 +7,153 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import CONF_OFFPEAK_PRICE_ENTITY, CONF_PEAK_PRICE_ENTITY, DOMAIN
+from .const import DOMAIN
+from .entity_config import ENTITY_FIELDS_BY_GROUP, entity_values
 
-PRICE_ENTITY_SELECTOR = selector.EntitySelector(
-    selector.EntitySelectorConfig(domain=["input_number", "sensor"])
-)
-PRICE_ENTITY_SCHEMA = {
-    vol.Required(CONF_PEAK_PRICE_ENTITY): PRICE_ENTITY_SELECTOR,
-    vol.Required(CONF_OFFPEAK_PRICE_ENTITY): PRICE_ENTITY_SELECTOR,
-}
+GROUPS = ("grid", "battery", "solar", "load")
+
+
+def _schema_for_group(group: str) -> vol.Schema:
+    """Build the entity selectors for one configuration section."""
+    return vol.Schema({
+        vol.Required(field.key): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=field.domain)
+        )
+        for field in ENTITY_FIELDS_BY_GROUP[group]
+    })
+
+
+def _user_menu_options(values: dict[str, str]) -> list[str]:
+    """Show Finish only after every entity group has been configured."""
+    configured = set(values)
+    options = list(GROUPS)
+    if all(field.key in configured for fields in ENTITY_FIELDS_BY_GROUP.values()
+           for field in fields):
+        options.append("finish")
+    return options
 
 
 class EmsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Set up the EMS integration."""
+    """Set up EMS entity mappings."""
 
-    VERSION = 3
+    VERSION = 4
 
     async def async_step_user(self, user_input=None):
-        """Configure the external entities that provide tariff prices."""
+        """Start the grouped EMS entity configuration."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
-        if user_input is not None:
-            return self.async_create_entry(title="EMS", data=user_input)
-        return self.async_show_form(
+        self._entity_values: dict[str, str] = {}
+        return self.async_show_menu(
             step_id="user",
-            data_schema=vol.Schema(PRICE_ENTITY_SCHEMA),
+            menu_options=_user_menu_options(self._entity_values),
         )
+
+    async def async_step_grid(self, user_input=None):
+        """Configure grid tariff entities."""
+        if user_input is not None:
+            self._entity_values.update(user_input)
+            return self.async_show_menu(
+                step_id="user",
+                menu_options=_user_menu_options(self._entity_values),
+            )
+        return self.async_show_form(
+            step_id="grid",
+            data_schema=_schema_for_group("grid"),
+        )
+
+    async def async_step_battery(self, user_input=None):
+        """Configure battery and inverter entities."""
+        if user_input is not None:
+            self._entity_values.update(user_input)
+            return self.async_show_menu(
+                step_id="user",
+                menu_options=_user_menu_options(self._entity_values),
+            )
+        return self.async_show_form(
+            step_id="battery",
+            data_schema=_schema_for_group("battery"),
+        )
+
+    async def async_step_solar(self, user_input=None):
+        """Configure solar and forecast entities."""
+        if user_input is not None:
+            self._entity_values.update(user_input)
+            return self.async_show_menu(
+                step_id="user",
+                menu_options=_user_menu_options(self._entity_values),
+            )
+        return self.async_show_form(
+            step_id="solar",
+            data_schema=_schema_for_group("solar"),
+        )
+
+    async def async_step_load(self, user_input=None):
+        """Configure load measurement entities."""
+        if user_input is not None:
+            self._entity_values.update(user_input)
+            return self.async_show_menu(
+                step_id="user",
+                menu_options=_user_menu_options(self._entity_values),
+            )
+        return self.async_show_form(
+            step_id="load",
+            data_schema=_schema_for_group("load"),
+        )
+
+    async def async_step_finish(self, user_input=None):
+        """Create the EMS config entry after all sections are complete."""
+        return self.async_create_entry(title="EMS", data=self._entity_values)
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry):
-        """Allow tariff price entities to be changed after setup."""
+        """Allow selected entity IDs to be changed after setup."""
         return EmsOptionsFlow()
 
 
 class EmsOptionsFlow(config_entries.OptionsFlowWithReload):
-    """Manage the selected peak and off-peak price entities."""
+    """Manage EMS entity mappings after setup."""
 
     async def async_step_init(self, user_input=None):
-        """Update the tariff price entity selections."""
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
-
-        current_values = {**self.config_entry.data, **self.config_entry.options}
-        return self.async_show_form(
+        """Show the configuration sections."""
+        if not hasattr(self, "_entity_values"):
+            self._entity_values = entity_values(self.config_entry)
+        return self.async_show_menu(
             step_id="init",
+            menu_options=[*GROUPS, "finish"],
+        )
+
+    async def async_step_grid(self, user_input=None):
+        """Configure grid tariff entities."""
+        return await self._async_configure_group("grid", user_input)
+
+    async def async_step_battery(self, user_input=None):
+        """Configure battery and inverter entities."""
+        return await self._async_configure_group("battery", user_input)
+
+    async def async_step_solar(self, user_input=None):
+        """Configure solar and forecast entities."""
+        return await self._async_configure_group("solar", user_input)
+
+    async def async_step_load(self, user_input=None):
+        """Configure load measurement entities."""
+        return await self._async_configure_group("load", user_input)
+
+    async def async_step_finish(self, user_input=None):
+        """Save the complete mapping and reload EMS."""
+        return self.async_create_entry(data=self._entity_values)
+
+    async def _async_configure_group(self, group: str, user_input=None):
+        """Update one section and return to the configuration menu."""
+        if user_input is not None:
+            self._entity_values.update(user_input)
+            return self.async_show_menu(
+                step_id="init",
+                menu_options=[*GROUPS, "finish"],
+            )
+        return self.async_show_form(
+            step_id=group,
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(PRICE_ENTITY_SCHEMA), current_values
+                _schema_for_group(group), self._entity_values
             ),
         )

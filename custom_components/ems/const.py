@@ -10,20 +10,16 @@ SEASON_MODE_ENTITY_ID = "select.ems_season_mode"
 SEASON_MODES = ("Winter", "Summer")
 OFFPEAK_WINDOW = "binary_sensor.ems_grid_offpeak_window"
 PV_WINDOW = "binary_sensor.ems_pv_hours_window"
-PV_POWER = "sensor.ss_pv_power"
+PV_POWER = "ems_config:pv_power"
 SUN = "sun.sun"
-BATTERY_SOC = "sensor.ss_battery_soc"
-GRID_CHARGE_SWITCH = "switch.ss_grid_charge_enabled"
-CHARGE_MODE = "select.ss_prog1_charge"
-CHARGE_CAPACITY = "number.ss_prog1_capacity"
+BATTERY_SOC = "ems_config:battery_soc"
+BATTERY_POWER = "ems_config:battery_power"
+GRID_CHARGE_SWITCH = "ems_config:grid_charge_permission"
+CHARGE_MODE = "ems_config:battery_charge_mode"
+CHARGE_CAPACITY = "ems_config:battery_charge_capacity"
 NIGHT_TARGET = "sensor.ems_battery_night_charge_target_soc"
-EVN_SELECTOR = "select.daily_energy_evn"
+GRID_TARIFF_SELECTOR = "ems_config:grid_tariff_selector"
 PV_TARIFF_LABEL = "has_pv_tariffs"
-
-CONF_PEAK_PRICE_ENTITY = "peak_price_entity"
-CONF_OFFPEAK_PRICE_ENTITY = "offpeak_price_entity"
-LEGACY_PEAK_PRICE_ENTITY = "input_number.energy_price_peak"
-LEGACY_OFFPEAK_PRICE_ENTITY = "input_number.energy_price_offpeak"
 
 NIGHT_TARGET_SOC = 90.0
 DAY_TARGET_SOC = 100.0
@@ -72,7 +68,7 @@ ENERGY_INTEGRATORS = (
     ),
     EnergyIntegratorSpec(
         "non_essential_load_energy", "EMS Non-Essential Load Energy",
-        "sensor.non_essentials_power",
+        "ems_config:non_essential_load_power",
         CONSUMPTION,
     ),
 )

@@ -7,15 +7,18 @@ from homeassistant.const import UnitOfTime
 
 from .const import EnergyIntegratorSpec
 from .devices import device_info
+from .entity_config import resolve_entity_id
 
 
-def energy_integrator(spec: EnergyIntegratorSpec) -> IntegrationSensor:
+def energy_integrator(
+    spec: EnergyIntegratorSpec, entity_ids: dict[str, str] | None = None
+) -> IntegrationSensor:
     """Create a core integral sensor with the EMS operating parameters."""
     sensor = IntegrationSensor(
         integration_method=spec.method,
         name=spec.name,
         round_digits=spec.round_digits,
-        source_entity=spec.source,
+        source_entity=resolve_entity_id(spec.source, entity_ids or {}),
         unique_id=spec.unique_id,
         device_class=None,
         unit_prefix=spec.unit_prefix,

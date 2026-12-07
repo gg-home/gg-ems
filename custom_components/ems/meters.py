@@ -17,16 +17,20 @@ from .devices import device_info
 from .meter_specs import METERS, METER_ENTITIES, TARIFF_NAMES
 from .naming import PV_TARIFF_RENAMES
 from .device_specs import CONSUMPTION
+from .entity_config import resolve_entity_id
 
 
-def register_meter_groups(hass: HomeAssistant) -> None:
+def register_meter_groups(
+    hass: HomeAssistant, entity_ids: dict[str, str] | None = None
+) -> None:
     """Register only EMS groups in the core utility meter data structure."""
+    entity_ids = entity_ids or {}
     groups = hass.data[DATA_UTILITY]
     if occupied := [meter.native_key for meter in METERS if meter.native_key in groups]:
         raise ConfigEntryNotReady("Utility meter group already loaded: " + ", ".join(occupied))
     for meter in METERS:
         groups[meter.native_key] = {
-            "source": meter.source,
+            "source": resolve_entity_id(meter.source, entity_ids),
             DATA_TARIFF_SENSORS: [],
             "tariff_entity": meter.selector_id,
         }
@@ -39,8 +43,11 @@ def unregister_meter_groups(hass: HomeAssistant) -> None:
         groups.pop(meter.native_key, None)
 
 
-def meter_sensors(hass: HomeAssistant) -> list[UtilityMeterSensor]:
+def meter_sensors(
+    hass: HomeAssistant, entity_ids: dict[str, str] | None = None
+) -> list[UtilityMeterSensor]:
     """Build the existing daily meter behavior with native EMS entity IDs."""
+    entity_ids = entity_ids or {}
     sensors = []
     for spec in METER_ENTITIES:
         if spec.domain != "sensor":
@@ -51,7 +58,8 @@ def meter_sensors(hass: HomeAssistant) -> list[UtilityMeterSensor]:
             cron_pattern=None, delta_values=False, meter_offset=timedelta(0),
             meter_type="daily", name=name, net_consumption=False,
             parent_meter=meter.native_key, periodically_resetting=True,
-            source_entity=meter.source, tariff_entity=meter.selector_id,
+            source_entity=resolve_entity_id(meter.source, entity_ids),
+            tariff_entity=meter.selector_id,
             tariff=spec.tariff, unique_id=spec.unique_id,
             sensor_always_available=False, suggested_entity_id=spec.entity_id,
         )
