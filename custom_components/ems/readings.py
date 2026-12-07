@@ -14,6 +14,20 @@ class Readings:
         self.hass = hass
         self.entity_ids = entity_ids or {}
 
+    @property
+    def peak_price_entity(self) -> str:
+        """Return the selected peak price source, with the legacy default."""
+        return self.entity_ids.get(
+            "ems_config:peak_price", "input_number.energy_price_peak"
+        )
+
+    @property
+    def offpeak_price_entity(self) -> str:
+        """Return the selected off-peak price source, with the legacy default."""
+        return self.entity_ids.get(
+            "ems_config:offpeak_price", "input_number.energy_price_offpeak"
+        )
+
     def number(self, entity_id: str, default: float = 0) -> float:
         """Read a numeric state with the supplied fallback."""
         state = self.hass.states.get(resolve_entity_id(entity_id, self.entity_ids))
