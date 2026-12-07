@@ -1,15 +1,16 @@
 # EMS configuration
 
-EMS uses fixed entity IDs for its external equipment and energy inputs. The
-peak and off-peak electricity price entities are selected in the EMS setup flow
-and can be changed later from the integration's **Configure** menu. Do not define
-the native EMS sensors or tariff selectors in YAML.
+Select EMS's configurable external entity inputs during setup, grouped by Grid
+and Tariffs, Battery and Inverter, Solar and Forecast, and Load. Change them later
+from the integration's **Configure** menu. EMS-owned sensors and daily tariff
+selectors are created by the integration; do not define them in YAML.
 
 ## Battery settings
 
-The following two input numbers are still required. If already configured,
-keep the existing helpers and their IDs rather than recreating them. For a
-new installation, define them in a Home Assistant package or configuration:
+EMS requires an input number for total battery capacity and an input number for
+the empty reserve percentage. Select these in the Battery and Inverter setup
+section. If you already have the helpers below, you can keep using them; other
+input numbers can be selected instead.
 
 ```yaml
 input_number:
@@ -34,30 +35,27 @@ input_number:
 
 ## External entities
 
-| Purpose | Entity IDs |
+| Configuration section | Entity types to select |
 | --- | --- |
-| Battery SOC and power | `sensor.ss_battery_soc`, `sensor.ss_battery_power` |
-| PV production | `sensor.ss_pv_power`, `sensor.ss_day_pv_energy` |
-| Grid and load power | `sensor.ss_grid_ct_power`, `sensor.ss_load_power` |
-| Total load energy | `sensor.ss_total_load_energy` |
-| Non-essential load | `sensor.non_essentials_power` |
-| Grid charging permission | `switch.ss_grid_charge_enabled` |
-| Inverter program 1 | `select.ss_prog1_charge`, `number.ss_prog1_capacity` |
-| Tariff selector | `select.daily_energy_evn` |
-| Daily grid energy by tariff | `sensor.daily_energy_evn_peak`, `sensor.daily_energy_evn_offpeak` |
-| Tariff prices | Selected during EMS setup; numeric sensor or input number, in €/kWh |
-| Forecast | `sensor.solcast_pv_forecast_forecast_today`, `sensor.solcast_pv_forecast_forecast_remaining_today` |
-| Sun position | `sun.sun` |
-| Excluded daily energy | `sensor.ecodan_heatpump_cooling_energy_consumption_yesterday`, `sensor.yard0_pool_heatpump_energy_yesterday`, `sensor.yard1_pool_pump_energy_yesterday` |
+| Grid and Tariffs | Numeric price entities, grid power sensor, peak and off-peak energy sensors, tariff selector |
+| Battery and Inverter | Battery SOC and power sensors, input numbers for capacity and empty reserve, grid charge switch, charge mode selector, charge target number |
+| Solar and Forecast | PV power and daily energy sensors, forecast for today and remaining forecast sensors |
+| Load | Total load power, non-essential load power, and total load energy sensors |
 
-The inverter program selector must support `Allow Grid` and
-`No Grid or Gen`. The external EVN selector must support `peak` and
-`offpeak`. Additional compatible tariff selectors may carry the
-`has_pv_tariffs` label. Pool energy meters, the EVN utility meter,
-selected tariff price entities and forecast update automations are external to
-EMS. EMS reads the selected peak and off-peak prices for live cost rates, daily
-cost and lifetime accounting. Changing the selected entities reloads EMS
-without a Home Assistant restart.
+The inverter charge mode selector must provide `Allow Grid` and
+`No Grid or Gen`; the grid tariff selector must provide `peak` and `offpeak`.
+The selected price entities must have numeric values in €/kWh. EMS also reads the
+selected peak and off-peak energy sensors for daily cost accounting. Existing
+installations keep their current selections after upgrade; older entity IDs
+containing `evn` are retained only as migration defaults. Those utility meter
+entities are external to EMS, so EMS does not rename them. New selections use
+generic Grid labels. Additional compatible EMS tariff selectors may carry the
+`has_pv_tariffs` label. Forecast updates remain externally managed. Changing
+selections reloads EMS without a Home Assistant restart.
+
+The excluded previous-day cooling and pool energy sensors remain optional fixed
+inputs. If they are absent or unavailable, EMS treats them as zero. The PV window
+also uses Home Assistant's standard `sun.sun` entity.
 
 ## Recorder and local configuration
 

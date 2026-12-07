@@ -2,12 +2,62 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up EMS",
-        "description": "Select the Home Assistant entities that provide your peak and off-peak electricity prices. Each entity must have a numeric state in €/kWh. Configure the required external equipment and battery entities as described in the documentation, and ensure no other controller manages the same equipment. Forecast updates remain externally managed.",
+        "title": "Configure EMS",
+        "description": "Select existing Home Assistant entities for the EMS inputs. Complete each section before finishing setup.",
+        "menu_options": {
+          "grid": "Grid and tariffs",
+          "battery": "Battery and inverter",
+          "solar": "Solar and forecast",
+          "load": "Load",
+          "finish": "Finish"
+        }
+      },
+      "grid": {
+        "title": "Grid and tariffs",
+        "description": "Choose the entities for grid power, tariff selection, peak/off-peak energy, and electricity prices. The tariff selector must provide the options peak and offpeak.",
         "data": {
           "peak_price_entity": "Peak electricity price",
-          "offpeak_price_entity": "Off-peak electricity price"
+          "offpeak_price_entity": "Off-peak electricity price",
+          "grid_power_entity": "Grid power",
+          "grid_peak_energy_entity": "Grid peak energy",
+          "grid_offpeak_energy_entity": "Grid off-peak energy",
+          "grid_tariff_selector_entity": "Grid tariff selector"
         }
+      },
+      "battery": {
+        "title": "Battery and inverter",
+        "description": "Choose battery measurement entities, battery settings, and inverter controls. The battery capacity and empty reserve selections must be input numbers.",
+        "data": {
+          "battery_soc_entity": "Battery state of charge",
+          "battery_power_entity": "Battery power",
+          "grid_charge_permission_entity": "Grid charging permission switch",
+          "battery_charge_mode_entity": "Inverter grid charge mode",
+          "battery_charge_capacity_entity": "Inverter charge target",
+          "battery_total_capacity_entity": "Battery total capacity",
+          "battery_empty_percentage_entity": "Battery empty reserve"
+        }
+      },
+      "solar": {
+        "title": "Solar and forecast",
+        "description": "Choose PV production, daily PV energy, and forecast entities. Forecast updating remains managed outside EMS.",
+        "data": {
+          "pv_power_entity": "PV power",
+          "pv_daily_energy_entity": "Daily PV energy",
+          "pv_forecast_today_entity": "PV forecast for today",
+          "pv_forecast_remaining_entity": "Remaining PV forecast today"
+        }
+      },
+      "load": {
+        "title": "Load",
+        "description": "Choose the entities for total house load, non-essential load, and total load energy.",
+        "data": {
+          "load_power_entity": "Total load power",
+          "non_essential_load_power_entity": "Non-essential load power",
+          "total_load_energy_entity": "Total load energy"
+        }
+      },
+      "finish": {
+        "title": "Finish EMS setup"
       }
     },
     "abort": {
@@ -17,12 +67,62 @@
   "options": {
     "step": {
       "init": {
-        "title": "Grid price entities",
-        "description": "Choose the entities that provide your peak and off-peak electricity prices. EMS will reload after you save these selections. Each entity must have a numeric state in €/kWh.",
+        "title": "EMS entity configuration",
+        "description": "Update an entity group, then choose Save changes when finished. EMS reloads after saving; Home Assistant does not need a restart.",
+        "menu_options": {
+          "grid": "Grid and tariffs",
+          "battery": "Battery and inverter",
+          "solar": "Solar and forecast",
+          "load": "Load",
+          "finish": "Save changes"
+        }
+      },
+      "grid": {
+        "title": "Grid and tariffs",
+        "description": "Choose the entities for grid power, tariff selection, peak/off-peak energy, and electricity prices. The tariff selector must provide the options peak and offpeak.",
         "data": {
           "peak_price_entity": "Peak electricity price",
-          "offpeak_price_entity": "Off-peak electricity price"
+          "offpeak_price_entity": "Off-peak electricity price",
+          "grid_power_entity": "Grid power",
+          "grid_peak_energy_entity": "Grid peak energy",
+          "grid_offpeak_energy_entity": "Grid off-peak energy",
+          "grid_tariff_selector_entity": "Grid tariff selector"
         }
+      },
+      "battery": {
+        "title": "Battery and inverter",
+        "description": "Choose battery measurement entities, battery settings, and inverter controls. The battery capacity and empty reserve selections must be input numbers.",
+        "data": {
+          "battery_soc_entity": "Battery state of charge",
+          "battery_power_entity": "Battery power",
+          "grid_charge_permission_entity": "Grid charging permission switch",
+          "battery_charge_mode_entity": "Inverter grid charge mode",
+          "battery_charge_capacity_entity": "Inverter charge target",
+          "battery_total_capacity_entity": "Battery total capacity",
+          "battery_empty_percentage_entity": "Battery empty reserve"
+        }
+      },
+      "solar": {
+        "title": "Solar and forecast",
+        "description": "Choose PV production, daily PV energy, and forecast entities. Forecast updating remains managed outside EMS.",
+        "data": {
+          "pv_power_entity": "PV power",
+          "pv_daily_energy_entity": "Daily PV energy",
+          "pv_forecast_today_entity": "PV forecast for today",
+          "pv_forecast_remaining_entity": "Remaining PV forecast today"
+        }
+      },
+      "load": {
+        "title": "Load",
+        "description": "Choose the entities for total house load, non-essential load, and total load energy.",
+        "data": {
+          "load_power_entity": "Total load power",
+          "non_essential_load_power_entity": "Non-essential load power",
+          "total_load_energy_entity": "Total load energy"
+        }
+      },
+      "finish": {
+        "title": "Save EMS configuration"
       }
     }
   }

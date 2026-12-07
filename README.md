@@ -15,9 +15,8 @@ or add this repository in HACS as an Integration custom repository. Restart
 Home Assistant, then add EMS in Settings > Devices & services.
 
 Read [the current configuration requirements](docs/configuration.md) before
-enabling EMS. Most external entity IDs and operating parameters are fixed; the
-peak and off-peak price entities are selected during setup and can be changed
-from the integration's Configure menu.
+enabling EMS. Configurable external entity inputs are selected in grouped setup
+steps and can be changed from the integration's Configure menu.
 EMS writes to your inverter and tariff selectors; do not run another
 controller for the same equipment. Forecast updates are managed externally.
 
@@ -45,7 +44,7 @@ entities:
 hours_to_show: 168
 ```
 
-Activity records significant completed service requests (EVN and PV tariff,
+Activity records significant completed service requests (grid and PV tariff,
 grid charging permission, smart charging mode and target SOC), controller
 activation and failed automations. Repeated identical tariff, permission, mode
 and target decisions are suppressed in the timeline until the requested value

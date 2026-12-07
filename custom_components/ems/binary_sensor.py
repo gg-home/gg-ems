@@ -18,6 +18,7 @@ from .const import (
     PV_POWER_DELAY, PV_WINDOW, SUN, SUN_DELAY,
 )
 from .calculations import is_offpeak, pv_window_state, sun_in_window
+from .entity_config import entity_id_map, resolve_entity_id
 from .devices import device_info
 from .device_specs import GRID, SOLAR
 from .readings import Readings
@@ -27,7 +28,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Create the two EMS windows."""
-    async_add_entities([GridOffpeakWindow(), PvHoursWindow()])
+    async_add_entities([GridOffpeakWindow(), PvHoursWindow(entity_id_map(entry))])
 
 
 class GridOffpeakWindow(BinarySensorEntity):
@@ -67,12 +68,13 @@ class PvHoursWindow(BinarySensorEntity, RestoreEntity):
     entity_id = PV_WINDOW
     _attr_device_info = device_info(SOLAR)
 
-    def __init__(self) -> None:
+    def __init__(self, entity_ids: dict[str, str] | None = None) -> None:
+        self._entity_ids = entity_ids or {}
         self._conditions: dict[str, bool] = {}
         self._timers: dict[str, Callable[[], None]] = {}
 
     def _inputs(self) -> tuple[float, float, float]:
-        readings = Readings(self.hass)
+        readings = Readings(self.hass, self._entity_ids)
         return (
             readings.number(PV_POWER),
             readings.attribute(SUN, "elevation"),
@@ -91,7 +93,11 @@ class PvHoursWindow(BinarySensorEntity, RestoreEntity):
         self._set_attributes()
         self.async_on_remove(self._cancel_timers)
         self.async_on_remove(
-            async_track_state_change_event(self.hass, (PV_POWER, SUN), self._source_changed)
+            async_track_state_change_event(
+                self.hass,
+                (resolve_entity_id(PV_POWER, self._entity_ids), SUN),
+                self._source_changed,
+            )
         )
         self._update_triggers()
 
@@ -109,7 +115,7 @@ class PvHoursWindow(BinarySensorEntity, RestoreEntity):
     def _update_triggers(self) -> None:
         power, elevation, azimuth = self._inputs()
         valid_sun = sun_in_window(elevation, azimuth)
-        pv_state = self.hass.states.get(PV_POWER)
+        pv_state = self.hass.states.get(resolve_entity_id(PV_POWER, self._entity_ids))
         try:
             float(pv_state.state if pv_state else None)
             numeric_power = True
@@ -150,7 +156,7 @@ class PvHoursWindow(BinarySensorEntity, RestoreEntity):
     @callback
     def _set_attributes(self) -> None:
         sun = self.hass.states.get(SUN)
-        pv = self.hass.states.get(PV_POWER)
+        pv = self.hass.states.get(resolve_entity_id(PV_POWER, self._entity_ids))
         self._attr_extra_state_attributes = {
             "elevation": sun.attributes.get("elevation") if sun else None,
             "azimuth": sun.attributes.get("azimuth") if sun else None,

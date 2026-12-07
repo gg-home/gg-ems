@@ -44,9 +44,9 @@ class MeterEntitySpec:
 
 METERS = (
     MeterSpec("pv_energy_daily", "EMS PV Energy Daily",
-              "sensor.ss_day_pv_energy", SOLAR),
+              "ems_config:pv_daily_energy", SOLAR),
     MeterSpec("load_energy_daily", "EMS Load Energy Daily",
-              "sensor.ss_total_load_energy", CONSUMPTION, PV_TARIFFS),
+              "ems_config:total_load_energy", CONSUMPTION, PV_TARIFFS),
     MeterSpec("essential_load_energy_daily", "EMS Essential Load Energy Daily",
               "sensor.ems_essential_load_energy", CONSUMPTION, PV_TARIFFS),
     MeterSpec("non_essential_load_energy_daily", "EMS Non-Essential Load Energy Daily",

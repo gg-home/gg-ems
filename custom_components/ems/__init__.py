@@ -8,22 +8,20 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     ACTIVITY_ENTITY_ID,
-    CHARGE_CAPACITY,
-    CHARGE_MODE,
-    CONF_OFFPEAK_PRICE_ENTITY,
-    CONF_PEAK_PRICE_ENTITY,
-    LEGACY_OFFPEAK_PRICE_ENTITY,
-    LEGACY_PEAK_PRICE_ENTITY,
     DOMAIN,
     ENERGY_INTEGRATORS,
-    EVN_SELECTOR,
     FINANCIAL_INTEGRATORS,
-    GRID_CHARGE_SWITCH,
     OFFPEAK_WINDOW,
     PV_WINDOW,
     SEASON_MODE_ENTITY_ID,
 )
 from .controller import EmsController
+from .entity_config import (
+    LEGACY_ENTITY_VALUES,
+    REQUIRED_ENTITY_KEYS,
+    entity_id_map,
+    entity_values,
+)
 from .entity_identity import entity_id_conflicts
 from .meter_specs import METER_ENTITIES
 from .naming_migration import async_rename_entities
@@ -32,12 +30,6 @@ from .sensor import SENSORS
 from .statistics_specs import STATISTICS_SENSORS
 
 PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.BINARY_SENSOR]
-
-REQUIRED_ENTITIES = (
-    "input_number.ems_battery_total_capacity_kwh",
-    "input_number.ems_battery_empty_percentage",
-    GRID_CHARGE_SWITCH, CHARGE_MODE, CHARGE_CAPACITY, EVN_SELECTOR,
-)
 
 ENTITY_IDS = (
     ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
@@ -49,21 +41,21 @@ ENTITY_IDS = (
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Migrate existing native EMS entity identities to the naming standard."""
+    """Migrate EMS entity identities and configured external source mappings."""
     if entry.version == 1:
         await async_rename_entities(hass, entry)
         hass.config_entries.async_update_entry(entry, version=2)
     if entry.version == 2:
-        hass.config_entries.async_update_entry(
-            entry,
-            data={
-                **entry.data,
-                CONF_PEAK_PRICE_ENTITY: LEGACY_PEAK_PRICE_ENTITY,
-                CONF_OFFPEAK_PRICE_ENTITY: LEGACY_OFFPEAK_PRICE_ENTITY,
-            },
-            version=3,
-        )
-    return entry.version == 3
+        data = dict(entry.data)
+        data.setdefault("peak_price_entity", LEGACY_ENTITY_VALUES["peak_price_entity"])
+        data.setdefault("offpeak_price_entity", LEGACY_ENTITY_VALUES["offpeak_price_entity"])
+        hass.config_entries.async_update_entry(entry, data=data, version=3)
+    if entry.version == 3:
+        data = dict(entry.data)
+        for key, entity_id in LEGACY_ENTITY_VALUES.items():
+            data.setdefault(key, entity_id)
+        hass.config_entries.async_update_entry(entry, data=data, version=4)
+    return entry.version == 4
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -72,12 +64,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if conflicts := entity_id_conflicts(ENTITY_IDS, registry, hass.states):
         raise ConfigEntryNotReady(conflicts)
 
-    missing = [entity_id for entity_id in REQUIRED_ENTITIES if hass.states.get(entity_id) is None]
+    values = entity_values(entry)
+    required_entity_ids = [values[key] for key in REQUIRED_ENTITY_KEYS]
+    missing = [entity_id for entity_id in required_entity_ids if hass.states.get(entity_id) is None]
     if missing:
         raise ConfigEntryNotReady("Missing required entities: " + ", ".join(missing))
 
-    register_meter_groups(hass)
-    controller = EmsController(hass)
+    entity_ids = entity_id_map(entry)
+    register_meter_groups(hass, entity_ids)
+    controller = EmsController(hass, entity_ids)
     entry.runtime_data = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     register_meter_calibration(hass)
@@ -86,7 +81,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload native platforms and cancel automation tasks."""
+    """Unload native platforms and cancel controller tasks."""
     controller = entry.runtime_data
     await controller.async_stop()
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):

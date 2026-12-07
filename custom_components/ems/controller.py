@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .activity import EmsActivity
 from .calculations import is_smart_charge_window, pv_tariff
 from .const import (
-    ACTIVITY_ENTITY_ID, BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE, EVN_SELECTOR,
+    ACTIVITY_ENTITY_ID, BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE, GRID_TARIFF_SELECTOR,
     GRID_CHARGE_SWITCH, NIGHT_TARGET, OFFPEAK_WINDOW, PV_TARIFF_LABEL, PV_WINDOW, SUN,
 )
 from .meter_specs import METER_SELECTORS
@@ -27,9 +27,12 @@ _LOGGER = logging.getLogger(__name__)
 class EmsController:
     """Own automation subscriptions, tasks and inverter service calls."""
 
-    def __init__(self, hass: HomeAssistant) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entity_ids: dict[str, str] | None = None
+    ) -> None:
         self.hass = hass
-        self._readings = Readings(hass)
+        self._entity_ids = entity_ids or {}
+        self._readings = Readings(hass, self._entity_ids)
         self._activity = EmsActivity(
             lambda message: async_log_entry(
                 hass, "EMS Activity", message, entity_id=ACTIVITY_ENTITY_ID
@@ -88,7 +91,7 @@ class EmsController:
                 self.hass, self._grid_permission_tick, hour=0, minute=5, second=0
             ),
         ))
-        self._run("evn_tariff", self._set_evn_tariff())
+        self._run("grid_tariff", self._set_grid_tariff())
         self._run("pv_tariff", self._set_pv_tariff())
         self._run("grid_permission", self._set_grid_permission())
 
@@ -153,7 +156,7 @@ class EmsController:
             old.state if old else None, new.state if new else None,
         )
         if entity_id == OFFPEAK_WINDOW:
-            self._run("evn_tariff", self._set_evn_tariff())
+            self._run("grid_tariff", self._set_grid_tariff())
             self._run("grid_permission", self._set_grid_permission())
         self._run("pv_tariff", self._set_pv_tariff())
 
@@ -175,12 +178,15 @@ class EmsController:
         )
         _LOGGER.debug("Service %s.%s completed for target=%s", domain, service, target)
 
-    async def _set_evn_tariff(self) -> None:
+    async def _set_grid_tariff(self) -> None:
         option = "offpeak" if self._readings.is_state(OFFPEAK_WINDOW, "on") else "peak"
-        previous = self.hass.states.get(EVN_SELECTOR)
-        _LOGGER.debug("EVN tariff decision: current=%s requested=%s", previous, option)
-        await self._call("select", "select_option", {"entity_id": EVN_SELECTOR}, {"option": option})
-        self._activity.publish(f"EVN tariff change requested: {option}", key="evn_tariff", value=option)
+        entity_id = self._entity_ids.get(GRID_TARIFF_SELECTOR, GRID_TARIFF_SELECTOR)
+        previous = self.hass.states.get(entity_id)
+        _LOGGER.debug("Grid tariff decision: current=%s requested=%s", previous, option)
+        await self._call("select", "select_option", {"entity_id": entity_id}, {"option": option})
+        self._activity.publish(
+            f"Grid tariff change requested: {option}", key="grid_tariff", value=option
+        )
 
     async def _set_pv_tariff(self) -> None:
         pv = self._readings.is_state(PV_WINDOW, "on")
@@ -201,9 +207,12 @@ class EmsController:
     async def _set_grid_permission(self) -> None:
         # Unknown, unavailable and missing all fail closed, as requested.
         service = "turn_on" if self._readings.is_state(OFFPEAK_WINDOW, "on") else "turn_off"
-        previous = self.hass.states.get(GRID_CHARGE_SWITCH)
+        grid_charge_entity = self._entity_ids.get(
+            GRID_CHARGE_SWITCH, GRID_CHARGE_SWITCH
+        )
+        previous = self.hass.states.get(grid_charge_entity)
         _LOGGER.debug("Grid charge permission: current=%s requested=%s", previous, service)
-        await self._call("switch", service, {"entity_id": GRID_CHARGE_SWITCH})
+        await self._call("switch", service, {"entity_id": grid_charge_entity})
         permission = "enable" if service == "turn_on" else "disable"
         self._activity.publish(
             f"Grid charging permission: {permission} requested",
@@ -217,18 +226,27 @@ class EmsController:
         _LOGGER.debug(
             "Smart charge decision: time=%s active=%s SOC=%s target=%s "
             "SOC source=%s target source=%s grid permission=%s",
-            now, active, current, target, self.hass.states.get(BATTERY_SOC),
-            self.hass.states.get(NIGHT_TARGET), self.hass.states.get(GRID_CHARGE_SWITCH),
+            now, active, current, target, self.hass.states.get(self._entity_ids.get(BATTERY_SOC, BATTERY_SOC)),
+            self.hass.states.get(NIGHT_TARGET),
+            self.hass.states.get(self._entity_ids.get(GRID_CHARGE_SWITCH, GRID_CHARGE_SWITCH)),
         )
         if active:
-            await self._call("select", "select_option", {"entity_id": CHARGE_MODE},
-                             {"option": "Allow Grid"})
+            await self._call(
+                "select",
+                "select_option",
+                {"entity_id": self._entity_ids.get(CHARGE_MODE, CHARGE_MODE)},
+                {"option": "Allow Grid"},
+            )
             self._activity.publish(
                 f"Battery grid charging requested (SOC {current:g}%)",
                 key="charge_mode", value="Allow Grid",
             )
-            await self._call("number", "set_value", {"entity_id": CHARGE_CAPACITY},
-                             {"value": target})
+            await self._call(
+                "number",
+                "set_value",
+                {"entity_id": self._entity_ids.get(CHARGE_CAPACITY, CHARGE_CAPACITY)},
+                {"value": target},
+            )
             self._activity.publish(
                 f"Battery charging target requested: {target}% (SOC {current:g}%)",
                 key="charge_target", value=target,
@@ -236,8 +254,12 @@ class EmsController:
             _LOGGER.info("Grid charging ENABLED (SoC %s%%, target %s%%). Time: %s",
                          current, target, now.strftime("%H:%M"))
         else:
-            await self._call("select", "select_option", {"entity_id": CHARGE_MODE},
-                             {"option": "No Grid or Gen"})
+            await self._call(
+                "select",
+                "select_option",
+                {"entity_id": self._entity_ids.get(CHARGE_MODE, CHARGE_MODE)},
+                {"option": "No Grid or Gen"},
+            )
             self._activity.publish(
                 "Battery grid charging stop requested",
                 key="charge_mode", value="No Grid or Gen",
