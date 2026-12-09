@@ -205,7 +205,7 @@ SENSORS = (
                (PV_REMAINING, ESSENTIAL_REMAINING, BATTERY_NEEDED),
                lambda r: calc.discretionary_energy(
                    r.number(PV_REMAINING), r.number(ESSENTIAL_REMAINING), r.number(BATTERY_NEEDED)),
-               state_class=MEASUREMENT, device_key=SOLAR),
+               device_key=SOLAR, device_class=SensorDeviceClass.ENERGY),
 )
 
 
