@@ -9,10 +9,12 @@ class Readings:
     """Adapter for reading configured Home Assistant entities."""
 
     def __init__(
-        self, hass: HomeAssistant, entity_ids: dict[str, str] | None = None
+        self, hass: HomeAssistant, entity_ids: dict[str, str] | None = None,
+        numbers: dict[str, float] | None = None,
     ) -> None:
         self.hass = hass
         self.entity_ids = entity_ids or {}
+        self._numbers = numbers or {}
 
     @property
     def peak_price_entity(self) -> str:
@@ -29,12 +31,16 @@ class Readings:
         )
 
     def number(self, entity_id: str, default: float = 0) -> float:
-        """Read a numeric state with the supplied fallback."""
+        """Read a configured number or numeric state with the supplied fallback."""
+        if entity_id in self._numbers:
+            return self._numbers[entity_id]
         state = self.hass.states.get(resolve_entity_id(entity_id, self.entity_ids))
         return self._float(state.state if state else None, default)
 
     def number_required(self, entity_id: str) -> float:
         """Read a required numeric input or report it unavailable."""
+        if entity_id in self._numbers:
+            return self._numbers[entity_id]
         state = self.hass.states.get(resolve_entity_id(entity_id, self.entity_ids))
         try:
             return float(state.state if state else None)

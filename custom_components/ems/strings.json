@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Configure EMS",
-        "description": "Select existing Home Assistant entities for the EMS inputs. Complete each section before finishing setup.",
+        "description": "Configure EMS inputs and select existing Home Assistant entities. Complete each section before finishing setup.",
         "menu_options": {
           "grid": "Grid and tariffs",
           "battery": "Battery and inverter",
@@ -26,15 +26,15 @@
       },
       "battery": {
         "title": "Battery and inverter",
-        "description": "Choose battery measurement entities, battery settings, and inverter controls. The battery capacity and empty reserve selections must be input numbers.",
+        "description": "Choose battery measurement entities and inverter controls. Enter total battery capacity in kWh and the empty reserve as a percentage.",
         "data": {
           "battery_soc_entity": "Battery state of charge",
           "battery_power_entity": "Battery power",
           "grid_charge_permission_entity": "Grid charging permission switch",
           "battery_charge_mode_entity": "Inverter grid charge mode",
           "battery_charge_capacity_entity": "Inverter charge target",
-          "battery_total_capacity_entity": "Battery total capacity",
-          "battery_empty_percentage_entity": "Battery empty reserve"
+          "battery_total_capacity": "Battery total capacity",
+          "battery_empty_percentage": "Battery empty reserve"
         }
       },
       "solar": {
@@ -67,7 +67,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "EMS entity configuration",
+        "title": "EMS configuration",
         "description": "Update an entity group, then choose Save changes when finished. EMS reloads after saving; Home Assistant does not need a restart.",
         "menu_options": {
           "grid": "Grid and tariffs",
@@ -91,15 +91,15 @@
       },
       "battery": {
         "title": "Battery and inverter",
-        "description": "Choose battery measurement entities, battery settings, and inverter controls. The battery capacity and empty reserve selections must be input numbers.",
+        "description": "Choose battery measurement entities and inverter controls. Enter total battery capacity in kWh and the empty reserve as a percentage.",
         "data": {
           "battery_soc_entity": "Battery state of charge",
           "battery_power_entity": "Battery power",
           "grid_charge_permission_entity": "Grid charging permission switch",
           "battery_charge_mode_entity": "Inverter grid charge mode",
           "battery_charge_capacity_entity": "Inverter charge target",
-          "battery_total_capacity_entity": "Battery total capacity",
-          "battery_empty_percentage_entity": "Battery empty reserve"
+          "battery_total_capacity": "Battery total capacity",
+          "battery_empty_percentage": "Battery empty reserve"
         }
       },
       "solar": {

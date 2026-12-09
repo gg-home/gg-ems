@@ -7,38 +7,24 @@ selectors are created by the integration; do not define them in YAML.
 
 ## Battery settings
 
-EMS requires an input number for total battery capacity and an input number for
-the empty reserve percentage. Select these in the Battery and Inverter setup
-section. If you already have the helpers below, you can keep using them; other
-input numbers can be selected instead.
+Enter total battery capacity (kWh) and empty reserve (%) directly in the
+Battery and Inverter configuration. These are stored EMS settings, not entity
+selectors or external helpers. The numeric ranges are 1–100 kWh (0.01 step)
+and 0–50% (1 step), matching the previously documented helper settings.
 
-```yaml
-input_number:
-  ems_battery_total_capacity_kwh:
-    name: EMS Battery Total Capacity
-    min: 1
-    max: 100
-    mode: box
-    step: 0.01
-    unit_of_measurement: kWh
-    initial: 32.34
-
-  ems_battery_empty_percentage:
-    name: EMS Battery Empty Percentage
-    min: 0
-    max: 50
-    mode: box
-    step: 1
-    unit_of_measurement: "%"
-    initial: 15
-```
+On upgrade EMS copies the actual values of the previously selected helpers,
+including selections stored in options. If those values are unavailable at
+startup, setup retries without assuming replacement values. Restore the
+helpers or enter the numbers manually in the Battery and Inverter configuration.
+Once migrated, the old helpers are no longer required by EMS. Existing helpers
+are not deleted; other automations may still use them.
 
 ## External entities
 
 | Configuration section | Entity types to select |
 | --- | --- |
 | Grid and Tariffs | Numeric price entities, grid power sensor, peak and off-peak energy sensors, tariff selector |
-| Battery and Inverter | Battery SOC and power sensors, input numbers for capacity and empty reserve, grid charge switch, charge mode selector, charge target number |
+| Battery and Inverter | Battery SOC and power sensors, grid charge switch, charge mode selector, charge target number |
 | Solar and Forecast | PV power and daily energy sensors, forecast for today and remaining forecast sensors |
 | Load | Total load power, non-essential load power, and total load energy sensors |
 
@@ -64,7 +50,7 @@ history for rolling statistics. Recorder retention and commit interval
 are global Home Assistant settings, not EMS settings. Existing installations
 should preserve their current retention and filters.
 
-If the battery helpers, external pool definitions or Recorder settings
+If external pool definitions or Recorder settings
 are currently grouped in a local YAML package, leave that package enabled
 until those definitions are relocated. Removing a repository file does not
 remove or replace the configuration on a running Home Assistant installation.
