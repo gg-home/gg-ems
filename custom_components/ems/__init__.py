@@ -59,7 +59,11 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.version == 4:
         # Helper states may not be restored until setup; convert them there.
         hass.config_entries.async_update_entry(entry, version=5)
-    return entry.version == 5
+    if entry.version == 5:
+        # Rename only the previous default title; preserve custom entry titles.
+        title = "gg-ems" if entry.title == "EMS" else entry.title
+        hass.config_entries.async_update_entry(entry, title=title, version=6)
+    return entry.version == 6
 
 
 def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
