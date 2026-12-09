@@ -8,8 +8,8 @@ Current operating settings and open configuration decisions. Changes to behavior
 | Target SOC for battery energy needed today | 100% fallback (separate daytime target) |
 | Minimum SOC | 15% fallback |
 | Solar forecast factor | 1.0 fallback |
-| Total capacity | Existing input_number, initial 32.34 kWh, 1–100, step 0.01 |
-| Empty percentage | Existing input_number, initial 15%, 0–50, step 1 |
+| Total capacity | EMS numeric setting, 1–100 kWh, step 0.01; existing value migrated |
+| Empty percentage | EMS numeric setting, 0–50%, step 1; existing value migrated |
 | Required night energy capacity | Fixed 27.49 kWh, independent of configurable capacity |
 | **Charging efficiency** | **0.92 (92%); origin unknown and unverified. Must be explicitly reviewed before making configurable or changing.** |
 | Maximum charging power | 5 kW |

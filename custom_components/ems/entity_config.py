@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
 
+from .battery_settings import BATTERY_SETTINGS
+
 
 @dataclass(frozen=True)
 class EntityField:
@@ -95,20 +97,6 @@ ENTITY_FIELDS = (
         "battery",
     ),
     EntityField(
-        "battery_total_capacity_entity",
-        "ems_config:battery_total_capacity",
-        "input_number.ems_battery_total_capacity_kwh",
-        "input_number",
-        "battery",
-    ),
-    EntityField(
-        "battery_empty_percentage_entity",
-        "ems_config:battery_empty_percentage",
-        "input_number.ems_battery_empty_percentage",
-        "input_number",
-        "battery",
-    ),
-    EntityField(
         "pv_power_entity",
         "ems_config:pv_power",
         "sensor.ss_pv_power",
@@ -165,12 +153,11 @@ ENTITY_FIELDS_BY_GROUP = {
 }
 
 LEGACY_ENTITY_VALUES = {
-    field.key: field.legacy_entity_id for field in ENTITY_FIELDS
+    **{field.key: field.legacy_entity_id for field in ENTITY_FIELDS},
+    **{setting.legacy_key: setting.legacy_entity for setting in BATTERY_SETTINGS},
 }
 
 REQUIRED_ENTITY_KEYS = (
-    "battery_total_capacity_entity",
-    "battery_empty_percentage_entity",
     "grid_charge_permission_entity",
     "battery_charge_mode_entity",
     "battery_charge_capacity_entity",
@@ -178,12 +165,27 @@ REQUIRED_ENTITY_KEYS = (
 )
 
 
-def entity_values(entry: ConfigEntry) -> dict[str, str]:
-    """Return configured entity IDs, including migration-safe defaults."""
-    values = dict(LEGACY_ENTITY_VALUES)
-    values.update(entry.data)
-    values.update(entry.options)
+def entity_values(entry: ConfigEntry) -> dict[str, str | float]:
+    """Return the active external entity selections and numeric settings."""
+    saved = {**entry.data, **entry.options}
+    values = {
+        field.key: saved.get(field.key, field.legacy_entity_id)
+        for field in ENTITY_FIELDS
+    }
+    values.update({
+        setting.key: saved[setting.key]
+        for setting in BATTERY_SETTINGS if setting.key in saved
+    })
     return values
+
+
+def numeric_inputs(entry: ConfigEntry) -> dict[str, float]:
+    """Return battery configuration values by their stable source identifiers."""
+    values = entity_values(entry)
+    return {
+        setting.source: setting.validate(values[setting.key])
+        for setting in BATTERY_SETTINGS
+    }
 
 
 def entity_id_map(entry: ConfigEntry) -> dict[str, str]:

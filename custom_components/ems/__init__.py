@@ -6,6 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 
+from .battery_settings import BATTERY_SETTINGS, resolve_battery_settings
 from .const import (
     ACTIVITY_ENTITY_ID,
     DOMAIN,
@@ -55,7 +56,36 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for key, entity_id in LEGACY_ENTITY_VALUES.items():
             data.setdefault(key, entity_id)
         hass.config_entries.async_update_entry(entry, data=data, version=4)
-    return entry.version == 4
+    if entry.version == 4:
+        # Helper states may not be restored until setup; convert them there.
+        hass.config_entries.async_update_entry(entry, version=5)
+    return entry.version == 5
+
+
+def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Copy the selected helpers' actual values before detaching them."""
+    data = dict(entry.data)
+    options = dict(entry.options)
+    saved = {**data, **options}
+
+    def read_legacy(entity_id: str) -> object:
+        state = hass.states.get(entity_id)
+        return state.state if state else None
+
+    try:
+        numbers = resolve_battery_settings(saved, read_legacy)
+    except ValueError as err:
+        raise ConfigEntryNotReady(
+            f"{err}. Restore the previous helper or enter the value in EMS Battery configuration."
+        ) from err
+
+    for setting in BATTERY_SETTINGS:
+        if setting.key not in options:
+            data[setting.key] = numbers[setting.key]
+        data.pop(setting.legacy_key, None)
+        options.pop(setting.legacy_key, None)
+    if data != entry.data or options != entry.options:
+        hass.config_entries.async_update_entry(entry, data=data, options=options)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -64,6 +94,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if conflicts := entity_id_conflicts(ENTITY_IDS, registry, hass.states):
         raise ConfigEntryNotReady(conflicts)
 
+    _migrate_battery_settings(hass, entry)
     values = entity_values(entry)
     required_entity_ids = [values[key] for key in REQUIRED_ENTITY_KEYS]
     missing = [entity_id for entity_id in required_entity_ids if hass.states.get(entity_id) is None]
