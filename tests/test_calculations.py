@@ -59,6 +59,18 @@ class CalculationTests(unittest.TestCase):
         self.assertEqual(calc.pv_tariff(True, True, 180), "pv_offpeak")
         self.assertEqual(calc.pv_tariff(False, True, 180), "non_pv_offpeak")
 
+    def test_house_power(self):
+        cases = (
+            (1222.333, 6.667, -171.083, 1057.917),
+            (0, 6000, -5000, 1000),
+            (0, 0, 2000, 2000),
+            (5000, -3000, 0, 2000),
+            (1848.083, 2408, 4.667, 4260.75),
+        )
+        for pv, grid, battery, expected in cases:
+            with self.subTest(pv=pv, grid=grid, battery=battery):
+                self.assertAlmostEqual(calc.house_power(pv, grid, battery), expected)
+
     def test_energy_allocation(self):
         self.assertEqual(calc.essential_load(500, 600), 0)
         self.assertEqual(calc.essential_load(1000, 200), 800)
