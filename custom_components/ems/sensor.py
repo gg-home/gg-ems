@@ -175,8 +175,9 @@ SENSORS = (
                device_key=BATTERY),
     SensorSpec("house_power", "House Power", "W",
                (PV_POWER, GRID_POWER, BATTERY_POWER),
-               lambda r: r.number(PV_POWER) + r.number(GRID_POWER)
-               + max(r.number(BATTERY_POWER), 0),
+               lambda r: calc.house_power(
+                   r.number(PV_POWER), r.number(GRID_POWER), r.number(BATTERY_POWER)
+               ),
                device_key=CONSUMPTION, device_class=SensorDeviceClass.POWER,
                state_class=MEASUREMENT),
     SensorSpec("battery_energy_needed_today", "Battery Energy Needed Today", "kWh",
