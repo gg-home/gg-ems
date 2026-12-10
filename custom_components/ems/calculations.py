@@ -93,6 +93,11 @@ def pv_tariff(pv: bool, offpeak: bool, azimuth: float) -> str:
     }[(pv, offpeak)]
 
 
+def house_power(pv_power: float, grid_power: float, battery_power: float) -> float:
+    """Estimate house power; battery charging is negative and discharging positive."""
+    return pv_power + grid_power + battery_power
+
+
 def essential_load(load: float, nonessential: float) -> float:
     """Return nonnegative essential power."""
     return max(load - nonessential, 0)
