@@ -45,21 +45,19 @@ boundaries. Do not delete the previous helper, clear Recorder statistics, or
 reset its meters.
 
 1. Install the upgrade with the original helper and its selected entities still
-   loaded. EMS discovers the actual cumulative source from that helper and
-   saves the original registry identities and source in the EMS config entry.
-   The setup retry message will say when this capture is complete.
-2. Only after capture succeeds, disable the old UI-created Utility Meter config
-   entry without deleting it. For YAML, remove only that meter definition and
-   restart Home Assistant. All three original entities must already have registry
-   identities; YAML utility meters without unique IDs need preparation before
-   migration. If any identity or restore data is missing, stop and retain the
-   original configuration/backup. Do not create empty replacement meters.
-3. EMS retries setup, transfers the original registry identities to its own
-   platform, renames the corresponding Recorder metadata, and verifies the
-   metadata IDs before starting its new meters. The original sensor restore data
-   is required. Existing destination history, inconsistent configuration, and
-   missing restore data cause migration to stop rather than overwrite data.
-4. Verify the current meter counters, last-period values, historical charts and
+   enabled. EMS discovers the actual cumulative source and original registry
+   identities and checks Recorder destination collisions before disabling the
+   original UI-created Utility Meter helper automatically, without deleting it.
+   Its source reset and availability settings are retained. For YAML only,
+   remove the meter definition and restart after EMS logs that capture succeeded.
+2. EMS transfers the original registry identities to its own platform, renames
+   the corresponding Recorder metadata, and verifies the metadata IDs before
+   starting its new meters. Original restore data is required. Existing
+   destination history, inconsistent configuration, and missing restore data
+   stop migration rather than overwrite data. Do not re-enable or delete the
+   old helper after transfer. If setup fails, inspect the EMS logs; restore the
+   full backup rather than attempting to downgrade code alone.
+3. Verify the current meter counters, last-period values, historical charts and
    long-term statistics for the two native sensors. Update dashboards and
    automations that referenced the old IDs; keep the old helper disabled.
    A disabled helper is not deleted automatically.
@@ -73,9 +71,9 @@ reset its meters.
 This migration supports the standard daily cumulative utility meter with a
 midnight reset, peak/offpeak tariffs, and kWh source. Different reset modes,
 missing registry identities or incompatible meter options require review before
-migration; no guessed source is used during upgrade. A gap across a tariff or
-daily boundary while the old meter is unloaded cannot be reconstructed exactly
-from a cumulative source alone.
+migration; no guessed source is used during upgrade. Energy imported during the brief unloaded interval may not be attributed by the
+native meter; perform the first upgrade when grid import is stable or zero,
+and away from tariff or midnight boundaries.
 
 The excluded previous-day cooling and pool energy sensors remain optional fixed
 inputs. If they are absent or unavailable, EMS treats them as zero. The PV window

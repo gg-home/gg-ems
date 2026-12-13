@@ -14,13 +14,14 @@ from homeassistant.helpers.service import async_register_platform_entity_service
 
 from .const import DOMAIN
 from .devices import device_info
-from .meter_specs import METERS, METER_ENTITIES, TARIFF_NAMES
+from .meter_specs import GRID_METER, METERS, METER_ENTITIES, TARIFF_NAMES
 from .naming import PV_TARIFF_RENAMES
 from .entity_config import resolve_entity_id
 
 
 def register_meter_groups(
-    hass: HomeAssistant, entity_ids: dict[str, str] | None = None
+    hass: HomeAssistant, entity_ids: dict[str, str] | None = None,
+    grid_meter_settings: dict[str, bool] | None = None,
 ) -> None:
     """Register only EMS groups in the core utility meter data structure."""
     entity_ids = entity_ids or {}
@@ -32,6 +33,7 @@ def register_meter_groups(
             "source": resolve_entity_id(meter.source, entity_ids),
             DATA_TARIFF_SENSORS: [],
             "tariff_entity": meter.selector_id,
+            **((grid_meter_settings or {}) if meter == GRID_METER else {}),
         }
 
 
@@ -53,14 +55,17 @@ def meter_sensors(
             continue
         meter = spec.meter
         name = f"{meter.name} {TARIFF_NAMES[spec.tariff]}" if spec.tariff else meter.name
+        group = hass.data[DATA_UTILITY][meter.native_key]
         sensor = UtilityMeterSensor(
             cron_pattern=None, delta_values=False, meter_offset=timedelta(0),
             meter_type="daily", name=name, net_consumption=False,
-            parent_meter=meter.native_key, periodically_resetting=True,
+            parent_meter=meter.native_key,
+            periodically_resetting=group.get("periodically_resetting", True),
             source_entity=resolve_entity_id(meter.source, entity_ids),
             tariff_entity=meter.selector_id,
             tariff=spec.tariff, unique_id=spec.unique_id,
-            sensor_always_available=False, suggested_entity_id=spec.entity_id,
+            sensor_always_available=group.get("always_available", False),
+            suggested_entity_id=spec.entity_id,
         )
         sensor._attr_translation_key = None
         sensor._attr_device_info = device_info(meter.device_key)

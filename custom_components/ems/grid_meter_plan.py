@@ -44,10 +44,13 @@ def validate_meter_configuration(settings):
             or settings.get("cron")
             or settings.get("delta_values", False)
             or settings.get("net_consumption", False)
-            or not settings.get("periodically_resetting", True)
-            or settings.get("always_available", False)):
+):
         raise ValueError("Grid migration: original meter settings differ from the native "
                          "daily cumulative meter; manual review required")
+    return {
+        "periodically_resetting": bool(settings.get("periodically_resetting", True)),
+        "always_available": bool(settings.get("always_available", False)),
+    }
 
 
 def plan_grid_transfer(specs, registry_ids, registry, states, loaded_entities, entry_id):

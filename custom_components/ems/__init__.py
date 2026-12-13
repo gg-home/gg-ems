@@ -25,8 +25,10 @@ from .entity_config import (
     entity_values,
 )
 from .entity_identity import entity_id_conflicts
-from .grid_meter_migration import async_migrate_grid_meter, MIGRATION_KEY
-from .meter_specs import METER_ENTITIES
+from .grid_meter_migration import (
+    MIGRATION_KEY, METER_SETTINGS_KEY, async_migrate_grid_meter,
+)
+from .meter_specs import GRID_METER_ENTITIES, METER_ENTITIES
 from .naming_migration import async_rename_entities
 from .meters import register_meter_calibration, register_meter_groups, unregister_meter_groups
 from .sensor import SENSORS
@@ -104,12 +106,26 @@ def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up EMS entities and start the controller."""
-    await async_migrate_grid_meter(hass, entry)
     registry = er.async_get(hass)
+    # Check unrelated EMS entities and inverter inputs before disabling the old
+    # helper. Grid destinations are validated by the migration itself.
+    grid_ids = {spec.entity_id for spec in GRID_METER_ENTITIES}
+    if conflicts := entity_id_conflicts(
+        (entity_id for entity_id in ENTITY_IDS if entity_id not in grid_ids),
+        registry, hass.states,
+    ):
+        raise ConfigEntryNotReady(conflicts)
+    _migrate_battery_settings(hass, entry)
+    values = entity_values(entry)
+    missing_controls = [
+        values[key] for key in REQUIRED_ENTITY_KEYS
+        if key != "total_grid_import_energy_entity" and hass.states.get(values[key]) is None
+    ]
+    if missing_controls:
+        raise ConfigEntryNotReady("Missing required entities: " + ", ".join(missing_controls))
+    await async_migrate_grid_meter(hass, entry)
     if conflicts := entity_id_conflicts(ENTITY_IDS, registry, hass.states):
         raise ConfigEntryNotReady(conflicts)
-
-    _migrate_battery_settings(hass, entry)
     values = entity_values(entry)
     required_entity_ids = [values[key] for key in REQUIRED_ENTITY_KEYS]
     missing = [entity_id for entity_id in required_entity_ids if hass.states.get(entity_id) is None]
@@ -117,7 +133,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady("Missing required entities: " + ", ".join(missing))
 
     entity_ids = entity_id_map(entry)
-    register_meter_groups(hass, entity_ids)
+    register_meter_groups(hass, entity_ids, entry.data.get(METER_SETTINGS_KEY))
     controller = EmsController(hass, entity_ids)
     entry.runtime_data = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
