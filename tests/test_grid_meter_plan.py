@@ -92,7 +92,12 @@ class GridMeterMigrationTests(unittest.TestCase):
             self.plan()
 
     def test_meter_configuration_validation(self):
-        validate_meter_configuration({"cycle": "daily"})
+        self.assertEqual(validate_meter_configuration({"cycle": "daily"}), {
+            "periodically_resetting": True, "always_available": False,
+        })
+        self.assertEqual(validate_meter_configuration({
+            "cycle": "daily", "periodically_resetting": False, "always_available": True,
+        }), {"periodically_resetting": False, "always_available": True})
         for settings in ({"cycle": "monthly"}, {"cycle": "daily", "delta_values": True},
                          {"cycle": "daily", "offset": 1},
                          {"cycle": "daily", "net_consumption": True}):
