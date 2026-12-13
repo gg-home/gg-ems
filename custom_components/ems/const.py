@@ -18,7 +18,6 @@ GRID_CHARGE_SWITCH = "ems_config:grid_charge_permission"
 CHARGE_MODE = "ems_config:battery_charge_mode"
 CHARGE_CAPACITY = "ems_config:battery_charge_capacity"
 NIGHT_TARGET = "sensor.ems_battery_night_charge_target_soc"
-GRID_TARIFF_SELECTOR = "ems_config:grid_tariff_selector"
 PV_TARIFF_LABEL = "has_pv_tariffs"
 
 NIGHT_TARGET_SOC = 90.0

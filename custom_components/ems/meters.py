@@ -16,7 +16,6 @@ from .const import DOMAIN
 from .devices import device_info
 from .meter_specs import METERS, METER_ENTITIES, TARIFF_NAMES
 from .naming import PV_TARIFF_RENAMES
-from .device_specs import CONSUMPTION
 from .entity_config import resolve_entity_id
 
 
@@ -85,7 +84,7 @@ class EmsTariffSelect(TariffSelect):
 
 
 def tariff_selectors() -> list[TariffSelect]:
-    """Create the three tariff selectors with the unchanged option set."""
+    """Create native tariff selectors for their respective meter groups."""
     selectors = []
     for spec in METER_ENTITIES:
         if spec.domain != "select":
@@ -95,7 +94,7 @@ def tariff_selectors() -> list[TariffSelect]:
             yaml_slug=spec.unique_id, unique_id=spec.unique_id,
         )
         selector._attr_translation_key = None
-        selector._attr_device_info = device_info(CONSUMPTION)
+        selector._attr_device_info = device_info(spec.meter.device_key)
         selectors.append(selector)
     return selectors
 
