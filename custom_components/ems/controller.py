@@ -15,10 +15,10 @@ from homeassistant.util import dt as dt_util
 from .activity import EmsActivity
 from .calculations import is_smart_charge_window, pv_tariff
 from .const import (
-    ACTIVITY_ENTITY_ID, BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE, GRID_TARIFF_SELECTOR,
+    ACTIVITY_ENTITY_ID, BATTERY_SOC, CHARGE_CAPACITY, CHARGE_MODE,
     GRID_CHARGE_SWITCH, NIGHT_TARGET, OFFPEAK_WINDOW, PV_TARIFF_LABEL, PV_WINDOW, SUN,
 )
-from .meter_specs import METER_SELECTORS
+from .meter_specs import GRID_TARIFF_SELECTOR, METER_SELECTORS
 from .readings import Readings
 
 _LOGGER = logging.getLogger(__name__)
@@ -180,7 +180,7 @@ class EmsController:
 
     async def _set_grid_tariff(self) -> None:
         option = "offpeak" if self._readings.is_state(OFFPEAK_WINDOW, "on") else "peak"
-        entity_id = self._entity_ids.get(GRID_TARIFF_SELECTOR, GRID_TARIFF_SELECTOR)
+        entity_id = GRID_TARIFF_SELECTOR
         previous = self.hass.states.get(entity_id)
         _LOGGER.debug("Grid tariff decision: current=%s requested=%s", previous, option)
         await self._call("select", "select_option", {"entity_id": entity_id}, {"option": option})

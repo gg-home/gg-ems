@@ -1,8 +1,8 @@
-"""The four EMS daily meter groups and entity specifications."""
+"""The EMS daily meter groups and entity specifications."""
 
 from dataclasses import dataclass
 
-from .device_specs import CONSUMPTION, SOLAR
+from .device_specs import CONSUMPTION, GRID, SOLAR
 
 PV_TARIFFS = (
     "pv_peak", "pv_offpeak", "non_pv_peak", "non_pv_peak_pre_pv", "non_pv_offpeak",
@@ -42,6 +42,11 @@ class MeterEntitySpec:
         return f"{self.domain}.{self.unique_id}"
 
 
+GRID_TARIFFS = ("peak", "offpeak")
+GRID_METER = MeterSpec("grid_energy_daily", "EMS Grid Energy Daily",
+                       "ems_config:total_grid_import_energy", GRID, GRID_TARIFFS)
+GRID_TARIFF_SELECTOR = GRID_METER.selector_id
+
 METERS = (
     MeterSpec("pv_energy_daily", "EMS PV Energy Daily",
               "ems_config:pv_daily_energy", SOLAR),
@@ -51,6 +56,7 @@ METERS = (
               "sensor.ems_essential_load_energy", CONSUMPTION, PV_TARIFFS),
     MeterSpec("non_essential_load_energy_daily", "EMS Non-Essential Load Energy Daily",
               "sensor.ems_non_essential_load_energy", CONSUMPTION, PV_TARIFFS),
+    GRID_METER,
 )
 
 
@@ -65,10 +71,13 @@ def meter_entities(meter: MeterSpec) -> tuple[MeterEntitySpec, ...]:
 
 
 METER_ENTITIES = tuple(entity for meter in METERS for entity in meter_entities(meter))
-METER_SELECTORS = tuple(meter.selector_id for meter in METERS if meter.tariffs)
+METER_SELECTORS = tuple(meter.selector_id for meter in METERS if meter.tariffs == PV_TARIFFS)
+GRID_METER_ENTITIES = meter_entities(GRID_METER)
 
 
 TARIFF_NAMES = {
+    "peak": "Peak",
+    "offpeak": "Offpeak",
     "pv_peak": "PV Peak",
     "pv_offpeak": "PV Offpeak",
     "non_pv_peak": "Non-PV Peak",

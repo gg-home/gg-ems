@@ -53,7 +53,7 @@ def _user_menu_options(values: dict[str, str | float]) -> list[str]:
 class EmsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Set up EMS entity mappings."""
 
-    VERSION = 6
+    VERSION = 7
 
     async def async_step_user(self, user_input=None):
         """Start the grouped EMS entity configuration."""

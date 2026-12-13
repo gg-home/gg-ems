@@ -16,7 +16,7 @@ from ems.const import (
     DAILY_COST, ENERGY_INTEGRATORS, FINANCIAL_INTEGRATORS, SEASON_MODE_ENTITY_ID,
     SEASON_MODES, WEIGHTED_ESTIMATES, YESTERDAY_SENSORS,
 )
-from ems.meter_specs import METERS, METER_ENTITIES, METER_SELECTORS, PV_TARIFFS
+from ems.meter_specs import METERS, METER_ENTITIES, METER_SELECTORS, PV_TARIFFS, GRID_METER, GRID_METER_ENTITIES, GRID_TARIFFS
 from ems.statistics_specs import STATISTICS_SENSORS
 from ems.device_specs import (
     BATTERY, CONSUMPTION, CONTROLLER, DEVICE_NAMES, ECONOMICS, GRID, SOLAR,
@@ -41,15 +41,24 @@ class EntitySpecificationTests(unittest.TestCase):
         self.assertEqual(PV_TARIFFS, (
             "pv_peak", "pv_offpeak", "non_pv_peak", "non_pv_peak_pre_pv", "non_pv_offpeak",
         ))
-        self.assertEqual(len(METERS), 4)
-        self.assertEqual(len(METER_ENTITIES), 19)
-        self.assertEqual(sum(s.domain == "sensor" for s in METER_ENTITIES), 16)
+        self.assertEqual(len(METERS), 5)
+        self.assertEqual(len(METER_ENTITIES), 22)
+        self.assertEqual(sum(s.domain == "sensor" for s in METER_ENTITIES), 18)
         self.assertEqual(METER_ENTITIES[0].entity_id, "sensor.ems_pv_energy_daily")
         self.assertEqual(METER_SELECTORS, (
             "select.ems_load_energy_daily", "select.ems_essential_load_energy_daily",
             "select.ems_non_essential_load_energy_daily",
         ))
-        self.assertTrue(all(m.tariffs == PV_TARIFFS for m in METERS[1:]))
+        self.assertTrue(all(m.tariffs == PV_TARIFFS for m in METERS[1:-1]))
+        self.assertEqual(GRID_TARIFFS, ("peak", "offpeak"))
+        self.assertEqual(GRID_METER.source, "ems_config:total_grid_import_energy")
+        self.assertEqual(GRID_METER.device_key, GRID)
+        self.assertEqual(tuple(s.entity_id for s in GRID_METER_ENTITIES), (
+            "select.ems_grid_energy_daily",
+            "sensor.ems_grid_energy_daily_peak",
+            "sensor.ems_grid_energy_daily_offpeak",
+        ))
+        self.assertNotIn(GRID_METER.selector_id, METER_SELECTORS)
         self.assertTrue(all("pool" not in s.entity_id for s in METER_ENTITIES))
 
     def test_statistics_settings(self):
@@ -99,7 +108,7 @@ class EntitySpecificationTests(unittest.TestCase):
         )
         self.assertEqual(
             tuple(meter.device_key for meter in METERS),
-            (SOLAR, CONSUMPTION, CONSUMPTION, CONSUMPTION),
+            (SOLAR, CONSUMPTION, CONSUMPTION, CONSUMPTION, GRID),
         )
         self.assertTrue(all(spec.device_key == CONSUMPTION for spec in STATISTICS_SENSORS))
         self.assertEqual(

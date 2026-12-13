@@ -14,14 +14,12 @@
       },
       "grid": {
         "title": "Grid and tariffs",
-        "description": "Choose the entities for grid power, tariff selection, peak/off-peak energy, and electricity prices. The tariff selector must provide the options peak and offpeak.",
+        "description": "Select the grid power and cumulative grid import energy sensors, plus peak and off-peak electricity prices. EMS creates and switches the daily tariff meters automatically.",
         "data": {
           "peak_price_entity": "Peak electricity price",
           "offpeak_price_entity": "Off-peak electricity price",
           "grid_power_entity": "Grid power",
-          "grid_peak_energy_entity": "Grid peak energy",
-          "grid_offpeak_energy_entity": "Grid off-peak energy",
-          "grid_tariff_selector_entity": "Grid tariff selector"
+          "total_grid_import_energy_entity": "Total grid import energy"
         }
       },
       "battery": {
@@ -79,14 +77,12 @@
       },
       "grid": {
         "title": "Grid and tariffs",
-        "description": "Choose the entities for grid power, tariff selection, peak/off-peak energy, and electricity prices. The tariff selector must provide the options peak and offpeak.",
+        "description": "Select the grid power and cumulative grid import energy sensors, plus peak and off-peak electricity prices. EMS creates and switches the daily tariff meters automatically.",
         "data": {
           "peak_price_entity": "Peak electricity price",
           "offpeak_price_entity": "Off-peak electricity price",
           "grid_power_entity": "Grid power",
-          "grid_peak_energy_entity": "Grid peak energy",
-          "grid_offpeak_energy_entity": "Grid off-peak energy",
-          "grid_tariff_selector_entity": "Grid tariff selector"
+          "total_grid_import_energy_entity": "Total grid import energy"
         }
       },
       "battery": {

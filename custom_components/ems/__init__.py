@@ -19,11 +19,13 @@ from .const import (
 from .controller import EmsController
 from .entity_config import (
     LEGACY_ENTITY_VALUES,
+    LEGACY_GRID_ENTITIES,
     REQUIRED_ENTITY_KEYS,
     entity_id_map,
     entity_values,
 )
 from .entity_identity import entity_id_conflicts
+from .grid_meter_migration import async_migrate_grid_meter, MIGRATION_KEY
 from .meter_specs import METER_ENTITIES
 from .naming_migration import async_rename_entities
 from .meters import register_meter_calibration, register_meter_groups, unregister_meter_groups
@@ -63,7 +65,15 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Rename only the previous default title; preserve custom entry titles.
         title = "gg-ems" if entry.title == "EMS" else entry.title
         hass.config_entries.async_update_entry(entry, title=title, version=6)
-    return entry.version == 6
+    if entry.version == 6:
+        data = dict(entry.data)
+        saved = {**data, **entry.options}
+        data[MIGRATION_KEY] = {
+            "legacy": {key: saved.get(key, default)
+                       for key, default in LEGACY_GRID_ENTITIES.items()}
+        }
+        hass.config_entries.async_update_entry(entry, data=data, version=7)
+    return entry.version == 7
 
 
 def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -94,6 +104,7 @@ def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up EMS entities and start the controller."""
+    await async_migrate_grid_meter(hass, entry)
     registry = er.async_get(hass)
     if conflicts := entity_id_conflicts(ENTITY_IDS, registry, hass.states):
         raise ConfigEntryNotReady(conflicts)

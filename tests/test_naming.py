@@ -14,7 +14,7 @@ if "ems" not in sys.modules:
     sys.modules["ems"] = package
 
 from ems.const import DAILY_COST, NIGHT_TARGET, WEIGHTED_ESTIMATES, YESTERDAY_SENSORS
-from ems.meter_specs import METER_ENTITIES, PV_TARIFFS, TARIFF_NAMES
+from ems.meter_specs import METER_ENTITIES, PV_TARIFFS, TARIFF_NAMES, GRID_METER_ENTITIES, GRID_TARIFFS
 from ems.statistics_specs import STATISTICS_SENSORS
 from ems.naming import (
     RENAMES, PV_TARIFF_RENAMES, expected_metadata, metadata_conflicts,
@@ -54,7 +54,7 @@ class NamingTests(unittest.TestCase):
         self.assertEqual(len({s.new_id for s in RENAMES}), 34)
         self.assertFalse({s.old_id for s in RENAMES} & {s.new_id for s in RENAMES})
         self.assertTrue(all(s.name.startswith("EMS ") and "_" not in s.name for s in RENAMES))
-        expected = {s.entity_id for s in METER_ENTITIES if s.domain == "sensor"}
+        expected = {s.entity_id for s in METER_ENTITIES if s.domain == "sensor" and s not in GRID_METER_ENTITIES}
         expected.update(s.entity_id for s in (*YESTERDAY_SENSORS, *STATISTICS_SENSORS, *WEIGHTED_ESTIMATES))
         expected.update((DAILY_COST.entity_id, NIGHT_TARGET,
                          "sensor.ems_battery_night_charge_required_energy",
@@ -62,7 +62,7 @@ class NamingTests(unittest.TestCase):
                          "sensor.ems_essential_energy_remaining_pv_peak"))
         self.assertEqual({s.new_id for s in RENAMES}, expected)
         self.assertEqual(tuple(PV_TARIFF_RENAMES.values()), PV_TARIFFS)
-        self.assertEqual(set(TARIFF_NAMES), set(PV_TARIFFS))
+        self.assertEqual(set(TARIFF_NAMES), set(PV_TARIFFS) | set(GRID_TARIFFS))
         self.assertEqual(PV_TARIFF_RENAMES["pv_offpeek"], "pv_offpeak")
         self.assertEqual(PV_TARIFF_RENAMES["non_pv_peek_pre_pv"], "non_pv_peak_pre_pv")
 

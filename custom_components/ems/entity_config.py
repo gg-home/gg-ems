@@ -41,24 +41,10 @@ ENTITY_FIELDS = (
         "grid",
     ),
     EntityField(
-        "grid_peak_energy_entity",
-        "ems_config:grid_peak_energy",
-        "sensor.daily_energy_evn_peak",
+        "total_grid_import_energy_entity",
+        "ems_config:total_grid_import_energy",
+        "sensor.ss_total_grid_import",
         "sensor",
-        "grid",
-    ),
-    EntityField(
-        "grid_offpeak_energy_entity",
-        "ems_config:grid_offpeak_energy",
-        "sensor.daily_energy_evn_offpeak",
-        "sensor",
-        "grid",
-    ),
-    EntityField(
-        "grid_tariff_selector_entity",
-        "ems_config:grid_tariff_selector",
-        "select.daily_energy_evn",
-        "select",
         "grid",
     ),
     EntityField(
@@ -152,7 +138,14 @@ ENTITY_FIELDS_BY_GROUP = {
     for group in ("grid", "battery", "solar", "load")
 }
 
+LEGACY_GRID_ENTITIES = {
+    "grid_peak_energy_entity": "sensor.daily_energy_evn_peak",
+    "grid_offpeak_energy_entity": "sensor.daily_energy_evn_offpeak",
+    "grid_tariff_selector_entity": "select.daily_energy_evn",
+}
+
 LEGACY_ENTITY_VALUES = {
+    **LEGACY_GRID_ENTITIES,
     **{field.key: field.legacy_entity_id for field in ENTITY_FIELDS},
     **{setting.legacy_key: setting.legacy_entity for setting in BATTERY_SETTINGS},
 }
@@ -161,7 +154,7 @@ REQUIRED_ENTITY_KEYS = (
     "grid_charge_permission_entity",
     "battery_charge_mode_entity",
     "battery_charge_capacity_entity",
-    "grid_tariff_selector_entity",
+    "total_grid_import_energy_entity",
 )
 
 
