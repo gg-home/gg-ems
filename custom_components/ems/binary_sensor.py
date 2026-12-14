@@ -18,7 +18,8 @@ from .const import (
     PV_POWER_DELAY, PV_WINDOW, SUN, SUN_DELAY,
 )
 from .calculations import is_offpeak, pv_window_state, sun_in_window
-from .entity_config import entity_id_map, resolve_entity_id
+from .entity_config import entity_id_map, entry_tariff_plan, resolve_entity_id
+from .tariffs import TariffPlan
 from .devices import device_info
 from .device_specs import GRID, SOLAR
 from .readings import Readings
@@ -28,7 +29,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Create the two EMS windows."""
-    async_add_entities([GridOffpeakWindow(), PvHoursWindow(entity_id_map(entry))])
+    async_add_entities([GridOffpeakWindow(entry_tariff_plan(entry)), PvHoursWindow(entity_id_map(entry))])
 
 
 class GridOffpeakWindow(BinarySensorEntity):
@@ -40,9 +41,16 @@ class GridOffpeakWindow(BinarySensorEntity):
     entity_id = OFFPEAK_WINDOW
     _attr_device_info = device_info(GRID)
 
+    def __init__(self, plan: TariffPlan) -> None:
+        self._plan = plan
+
+    def _offpeak(self, now: datetime) -> bool:
+        # Non-dual PV classification remains legacy until stage 3.
+        return self._plan.at(now).id == "offpeak" if self._plan.model == "dual" else is_offpeak(now)
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        self._attr_is_on = is_offpeak(dt_util.now())
+        self._attr_is_on = self._offpeak(dt_util.now())
         self.async_on_remove(
             async_track_time_change(self.hass, self._tick, minute=range(60), second=0)
         )
@@ -53,7 +61,7 @@ class GridOffpeakWindow(BinarySensorEntity):
 
     @callback
     def _tick(self, now: datetime) -> None:
-        new_state = is_offpeak(dt_util.as_local(now))
+        new_state = self._offpeak(dt_util.as_local(now))
         if new_state != self.is_on:
             self._attr_is_on = new_state
             self.async_write_ha_state()
