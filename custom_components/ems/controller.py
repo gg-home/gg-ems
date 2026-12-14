@@ -20,6 +20,7 @@ from .const import (
 )
 from .meter_specs import GRID_TARIFF_SELECTOR, METER_SELECTORS
 from .readings import Readings
+from .tariffs import TariffPlan, legacy_plan
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -28,10 +29,12 @@ class EmsController:
     """Own automation subscriptions, tasks and inverter service calls."""
 
     def __init__(
-        self, hass: HomeAssistant, entity_ids: dict[str, str] | None = None
+        self, hass: HomeAssistant, entity_ids: dict[str, str] | None = None,
+        plan: TariffPlan | None = None,
     ) -> None:
         self.hass = hass
         self._entity_ids = entity_ids or {}
+        self._plan = plan or legacy_plan({})
         self._readings = Readings(hass, self._entity_ids)
         self._activity = EmsActivity(
             lambda message: async_log_entry(
@@ -63,11 +66,11 @@ class EmsController:
 
     @callback
     def _activate_when_ready(self, _event=None) -> None:
-        if any(self.hass.states.get(e) is None for e in (OFFPEAK_WINDOW, PV_WINDOW)):
+        if any(self.hass.states.get(e) is None for e in (OFFPEAK_WINDOW, PV_WINDOW, GRID_TARIFF_SELECTOR)):
             _LOGGER.debug("Waiting for EMS PV and offpeak window entities")
             if self._ready_unsubscribe is None:
                 self._ready_unsubscribe = async_track_state_change_event(
-                    self.hass, (OFFPEAK_WINDOW, PV_WINDOW), self._activate_when_ready
+                    self.hass, (OFFPEAK_WINDOW, PV_WINDOW, GRID_TARIFF_SELECTOR), self._activate_when_ready
                 )
             return
         if self._ready_unsubscribe is not None:
@@ -86,12 +89,15 @@ class EmsController:
             async_track_state_change_event(
                 self.hass, (OFFPEAK_WINDOW, PV_WINDOW), self._window_changed
             ),
+            async_track_state_change_event(
+                self.hass, [GRID_TARIFF_SELECTOR], self._grid_tariff_changed
+            ),
             async_track_time_change(self.hass, self._charge_tick, minute=[0, 30], second=0),
             async_track_time_change(
                 self.hass, self._grid_permission_tick, hour=0, minute=5, second=0
             ),
         ))
-        self._run("grid_tariff", self._set_grid_tariff())
+        self._publish_grid_tariff()
         self._run("pv_tariff", self._set_pv_tariff())
         self._run("grid_permission", self._set_grid_permission())
 
@@ -156,7 +162,6 @@ class EmsController:
             old.state if old else None, new.state if new else None,
         )
         if entity_id == OFFPEAK_WINDOW:
-            self._run("grid_tariff", self._set_grid_tariff())
             self._run("grid_permission", self._set_grid_permission())
         self._run("pv_tariff", self._set_pv_tariff())
 
@@ -178,15 +183,19 @@ class EmsController:
         )
         _LOGGER.debug("Service %s.%s completed for target=%s", domain, service, target)
 
-    async def _set_grid_tariff(self) -> None:
-        option = "offpeak" if self._readings.is_state(OFFPEAK_WINDOW, "on") else "peak"
-        entity_id = GRID_TARIFF_SELECTOR
-        previous = self.hass.states.get(entity_id)
-        _LOGGER.debug("Grid tariff decision: current=%s requested=%s", previous, option)
-        await self._call("select", "select_option", {"entity_id": entity_id}, {"option": option})
-        self._activity.publish(
-            f"Grid tariff change requested: {option}", key="grid_tariff", value=option
-        )
+    @callback
+    def _grid_tariff_changed(self, event) -> None:
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if new is not None and (old is None or old.state != new.state):
+            self._publish_grid_tariff()
+
+    @callback
+    def _publish_grid_tariff(self) -> None:
+        state = self.hass.states.get(GRID_TARIFF_SELECTOR)
+        if state is not None and state.state in {t.id for t in self._plan.active}:
+            self._activity.publish(
+                f"Grid tariff active: {state.state}", key="grid_tariff", value=state.state
+            )
 
     async def _set_pv_tariff(self) -> None:
         pv = self._readings.is_state(PV_WINDOW, "on")
@@ -206,7 +215,8 @@ class EmsController:
 
     async def _set_grid_permission(self) -> None:
         # Unknown, unavailable and missing all fail closed, as requested.
-        service = "turn_on" if self._readings.is_state(OFFPEAK_WINDOW, "on") else "turn_off"
+        service = ("turn_on" if self._plan.model == "dual"
+                   and self._readings.is_state(OFFPEAK_WINDOW, "on") else "turn_off")
         grid_charge_entity = self._entity_ids.get(
             GRID_CHARGE_SWITCH, GRID_CHARGE_SWITCH
         )
@@ -222,7 +232,7 @@ class EmsController:
     async def _smart_charge(self, now: datetime) -> None:
         current = self._readings.number(BATTERY_SOC)
         target = round(self._readings.number(NIGHT_TARGET))
-        active = is_smart_charge_window(now)
+        active = self._plan.model == "dual" and is_smart_charge_window(now)
         _LOGGER.debug(
             "Smart charge decision: time=%s active=%s SOC=%s target=%s "
             "SOC source=%s target source=%s grid permission=%s",

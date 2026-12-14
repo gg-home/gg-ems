@@ -9,12 +9,16 @@ from homeassistant.components.utility_meter.sensor import UtilityMeterSensor
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
 from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.event import async_track_time_change
+from homeassistant.core import callback
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_platform_entity_service
 
 from .const import DOMAIN
 from .devices import device_info
-from .meter_specs import GRID_METER, METERS, METER_ENTITIES, TARIFF_NAMES
+from .meter_specs import GRID_METER, METERS, TARIFF_NAMES, configured_meters, configured_meter_entities
+from .tariffs import TariffPlan, legacy_plan
 from .naming import PV_TARIFF_RENAMES
 from .entity_config import resolve_entity_id
 
@@ -22,18 +26,20 @@ from .entity_config import resolve_entity_id
 def register_meter_groups(
     hass: HomeAssistant, entity_ids: dict[str, str] | None = None,
     grid_meter_settings: dict[str, bool] | None = None,
+    plan: TariffPlan | None = None,
 ) -> None:
     """Register only EMS groups in the core utility meter data structure."""
     entity_ids = entity_ids or {}
     groups = hass.data[DATA_UTILITY]
-    if occupied := [meter.native_key for meter in METERS if meter.native_key in groups]:
+    meters = configured_meters(plan or legacy_plan({}))
+    if occupied := [meter.native_key for meter in meters if meter.native_key in groups]:
         raise ConfigEntryNotReady("Utility meter group already loaded: " + ", ".join(occupied))
-    for meter in METERS:
+    for meter in meters:
         groups[meter.native_key] = {
             "source": resolve_entity_id(meter.source, entity_ids),
             DATA_TARIFF_SENSORS: [],
             "tariff_entity": meter.selector_id,
-            **((grid_meter_settings or {}) if meter == GRID_METER else {}),
+            **((grid_meter_settings or {}) if meter.key == GRID_METER.key else {}),
         }
 
 
@@ -45,16 +51,21 @@ def unregister_meter_groups(hass: HomeAssistant) -> None:
 
 
 def meter_sensors(
-    hass: HomeAssistant, entity_ids: dict[str, str] | None = None
+    hass: HomeAssistant, entity_ids: dict[str, str] | None = None,
+    plan: TariffPlan | None = None,
 ) -> list[UtilityMeterSensor]:
     """Build the existing daily meter behavior with native EMS entity IDs."""
     entity_ids = entity_ids or {}
     sensors = []
-    for spec in METER_ENTITIES:
+    plan = plan or legacy_plan({})
+    for spec in configured_meter_entities(plan):
         if spec.domain != "sensor":
             continue
         meter = spec.meter
-        name = f"{meter.name} {TARIFF_NAMES[spec.tariff]}" if spec.tariff else meter.name
+        if meter.key == GRID_METER.key:
+            name = f"{meter.name} {plan.by_id(spec.tariff).name}"
+        else:
+            name = f"{meter.name} {TARIFF_NAMES[spec.tariff]}" if spec.tariff else meter.name
         group = hass.data[DATA_UTILITY][meter.native_key]
         sensor = UtilityMeterSensor(
             cron_pattern=None, delta_values=False, meter_offset=timedelta(0),
@@ -88,16 +99,60 @@ class EmsTariffSelect(TariffSelect):
                 self._current_tariff = corrected
 
 
-def tariff_selectors() -> list[TariffSelect]:
+class GridTariffSelect(EmsTariffSelect):
+    """The schedule is authoritative; retired tariff meters remain paused."""
+
+    def __init__(self, plan: TariffPlan, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._plan = plan
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._sync_schedule(dt_util.now())
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._tick, minute=range(60), second=0)
+        )
+
+    @callback
+    def _sync_schedule(self, now) -> bool:
+        current = self._plan.at(now)
+        next_change = self._plan.next_change(now)
+        attributes = {
+            "tariff_name": current.name,
+            "next_tariff": next_change[0].name if next_change else None,
+            "next_tariff_time": next_change[1].isoformat() if next_change else None,
+        }
+        changed = (self._current_tariff != current.id
+                   or getattr(self, "_attr_extra_state_attributes", None) != attributes)
+        self._current_tariff = current.id
+        self._attr_extra_state_attributes = attributes
+        return changed
+
+    @callback
+    def _tick(self, now) -> None:
+        if self._sync_schedule(dt_util.as_local(now)):
+            self.async_write_ha_state()
+
+    async def async_select_option(self, option: str) -> None:
+        """Prevent manual selections from contradicting the configured schedule."""
+        if option != self._plan.at(dt_util.now()).id:
+            raise ServiceValidationError("EMS grid tariff is controlled by its configured schedule")
+        self._tick(dt_util.now())
+
+
+def tariff_selectors(plan: TariffPlan | None = None) -> list[TariffSelect]:
     """Create native tariff selectors for their respective meter groups."""
     selectors = []
-    for spec in METER_ENTITIES:
+    plan = plan or legacy_plan({})
+    for spec in configured_meter_entities(plan):
         if spec.domain != "select":
             continue
-        selector = EmsTariffSelect(
-            name=spec.meter.name, tariffs=list(spec.meter.tariffs),
-            yaml_slug=spec.unique_id, unique_id=spec.unique_id,
-        )
+        kwargs = {"name": spec.meter.name, "yaml_slug": spec.unique_id,
+                  "unique_id": spec.unique_id}
+        if spec.meter.key == GRID_METER.key:
+            selector = GridTariffSelect(plan, tariffs=[t.id for t in plan.active], **kwargs)
+        else:
+            selector = EmsTariffSelect(tariffs=list(spec.meter.tariffs), **kwargs)
         selector._attr_translation_key = None
         selector._attr_device_info = device_info(spec.meter.device_key)
         selectors.append(selector)

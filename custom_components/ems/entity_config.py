@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 
 from .battery_settings import BATTERY_SETTINGS
+from .tariffs import LEGACY_PRICE_ENTITIES, TARIFF_PLAN_KEY, TariffPlan, legacy_plan
 
 
 @dataclass(frozen=True)
@@ -19,20 +20,6 @@ class EntityField:
 
 
 ENTITY_FIELDS = (
-    EntityField(
-        "peak_price_entity",
-        "ems_config:peak_price",
-        "input_number.energy_price_peak",
-        ["input_number", "sensor"],
-        "grid",
-    ),
-    EntityField(
-        "offpeak_price_entity",
-        "ems_config:offpeak_price",
-        "input_number.energy_price_offpeak",
-        ["input_number", "sensor"],
-        "grid",
-    ),
     EntityField(
         "grid_power_entity",
         "ems_config:grid_power",
@@ -146,6 +133,7 @@ LEGACY_GRID_ENTITIES = {
 
 LEGACY_ENTITY_VALUES = {
     **LEGACY_GRID_ENTITIES,
+    **LEGACY_PRICE_ENTITIES,
     **{field.key: field.legacy_entity_id for field in ENTITY_FIELDS},
     **{setting.legacy_key: setting.legacy_entity for setting in BATTERY_SETTINGS},
 }
@@ -169,7 +157,16 @@ def entity_values(entry: ConfigEntry) -> dict[str, str | float]:
         setting.key: saved[setting.key]
         for setting in BATTERY_SETTINGS if setting.key in saved
     })
+    if TARIFF_PLAN_KEY in saved:
+        values[TARIFF_PLAN_KEY] = saved[TARIFF_PLAN_KEY]
     return values
+
+
+def entry_tariff_plan(entry: ConfigEntry) -> TariffPlan:
+    """Read the validated schedule, retaining the per-instance upgrade defaults."""
+    saved = {**entry.data, **entry.options}
+    return (TariffPlan.from_dict(saved[TARIFF_PLAN_KEY])
+            if TARIFF_PLAN_KEY in saved else legacy_plan(saved))
 
 
 def numeric_inputs(entry: ConfigEntry) -> dict[str, float]:

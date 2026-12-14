@@ -11,13 +11,14 @@ from .const import SEASON_MODE_ENTITY_ID, SEASON_MODES
 from .devices import device_info
 from .device_specs import CONTROLLER
 from .meters import tariff_selectors
+from .entity_config import entry_tariff_plan
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Set up EMS tariff selectors and manual season selection."""
-    async_add_entities([*tariff_selectors(), EmsSeasonMode()])
+    async_add_entities([*tariff_selectors(entry_tariff_plan(entry)), EmsSeasonMode()])
 
 
 class EmsSeasonMode(SelectEntity, RestoreEntity):

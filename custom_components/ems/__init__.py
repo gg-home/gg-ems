@@ -23,15 +23,17 @@ from .entity_config import (
     REQUIRED_ENTITY_KEYS,
     entity_id_map,
     entity_values,
+    entry_tariff_plan,
 )
 from .entity_identity import entity_id_conflicts
 from .grid_meter_migration import (
     MIGRATION_KEY, METER_SETTINGS_KEY, async_migrate_grid_meter,
 )
-from .meter_specs import GRID_METER_ENTITIES, METER_ENTITIES
+from .meter_specs import GRID_METER_ENTITIES, configured_meter_entities
+from .tariffs import TARIFF_PLAN_KEY, legacy_plan
 from .naming_migration import async_rename_entities
 from .meters import register_meter_calibration, register_meter_groups, unregister_meter_groups
-from .sensor import SENSORS
+from .sensor import SENSORS, tariff_sensors
 from .statistics_specs import STATISTICS_SENSORS
 
 PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -40,7 +42,6 @@ ENTITY_IDS = (
     ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
     *(spec.entity_id for spec in SENSORS),
     *(spec.entity_id for spec in (*ENERGY_INTEGRATORS, *FINANCIAL_INTEGRATORS)),
-    *(spec.entity_id for spec in METER_ENTITIES),
     *(spec.entity_id for spec in STATISTICS_SENSORS),
 )
 
@@ -75,7 +76,12 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                        for key, default in LEGACY_GRID_ENTITIES.items()}
         }
         hass.config_entries.async_update_entry(entry, data=data, version=7)
-    return entry.version == 7
+    if entry.version == 7:
+        data, options = dict(entry.data), dict(entry.options)
+        data[TARIFF_PLAN_KEY] = legacy_plan({**data, **options}).as_dict()
+        options.pop(TARIFF_PLAN_KEY, None)
+        hass.config_entries.async_update_entry(entry, data=data, options=options, version=8)
+    return entry.version == 8
 
 
 def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -107,11 +113,17 @@ def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up EMS entities and start the controller."""
     registry = er.async_get(hass)
+    try:
+        plan = entry_tariff_plan(entry)
+    except (ValueError, TypeError, KeyError) as err:
+        raise ConfigEntryNotReady(f"Invalid grid tariff configuration: {err}") from err
+    entity_ids_to_check = (*ENTITY_IDS, *(s.entity_id for s in configured_meter_entities(plan)),
+                           *(s.entity_id for s in tariff_sensors(plan)))
     # Check unrelated EMS entities and inverter inputs before disabling the old
     # helper. Grid destinations are validated by the migration itself.
     grid_ids = {spec.entity_id for spec in GRID_METER_ENTITIES}
     if conflicts := entity_id_conflicts(
-        (entity_id for entity_id in ENTITY_IDS if entity_id not in grid_ids),
+        (entity_id for entity_id in entity_ids_to_check if entity_id not in grid_ids),
         registry, hass.states,
     ):
         raise ConfigEntryNotReady(conflicts)
@@ -124,7 +136,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if missing_controls:
         raise ConfigEntryNotReady("Missing required entities: " + ", ".join(missing_controls))
     await async_migrate_grid_meter(hass, entry)
-    if conflicts := entity_id_conflicts(ENTITY_IDS, registry, hass.states):
+    if conflicts := entity_id_conflicts(entity_ids_to_check, registry, hass.states):
         raise ConfigEntryNotReady(conflicts)
     values = entity_values(entry)
     required_entity_ids = [values[key] for key in REQUIRED_ENTITY_KEYS]
@@ -133,8 +145,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady("Missing required entities: " + ", ".join(missing))
 
     entity_ids = entity_id_map(entry)
-    register_meter_groups(hass, entity_ids, entry.data.get(METER_SETTINGS_KEY))
-    controller = EmsController(hass, entity_ids)
+    register_meter_groups(hass, entity_ids, entry.data.get(METER_SETTINGS_KEY), plan)
+    controller = EmsController(hass, entity_ids, plan)
     entry.runtime_data = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     register_meter_calibration(hass)

@@ -1,8 +1,9 @@
 """The EMS daily meter groups and entity specifications."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .device_specs import CONSUMPTION, GRID, SOLAR
+from .tariffs import TariffPlan
 
 PV_TARIFFS = (
     "pv_peak", "pv_offpeak", "non_pv_peak", "non_pv_peak_pre_pv", "non_pv_offpeak",
@@ -73,6 +74,15 @@ def meter_entities(meter: MeterSpec) -> tuple[MeterEntitySpec, ...]:
 METER_ENTITIES = tuple(entity for meter in METERS for entity in meter_entities(meter))
 METER_SELECTORS = tuple(meter.selector_id for meter in METERS if meter.tariffs == PV_TARIFFS)
 GRID_METER_ENTITIES = meter_entities(GRID_METER)
+
+
+def configured_meters(plan: TariffPlan) -> tuple[MeterSpec, ...]:
+    """Keep every grid meter identity, including retired tariffs for history."""
+    return (*METERS[:-1], replace(GRID_METER, tariffs=tuple(t.id for t in plan.tariffs)))
+
+
+def configured_meter_entities(plan: TariffPlan) -> tuple[MeterEntitySpec, ...]:
+    return tuple(spec for meter in configured_meters(plan) for spec in meter_entities(meter))
 
 
 TARIFF_NAMES = {

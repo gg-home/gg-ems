@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 import logging
 import math
 
@@ -13,15 +14,17 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import calculations as calc
-from .entity_config import entity_id_map, numeric_inputs
+from .entity_config import entity_id_map, entry_tariff_plan, numeric_inputs
 from .const import (
     ACTIVITY_ENTITY_ID, BATTERY_POWER, BATTERY_SOC, DAY_TARGET_SOC, ENERGY_INTEGRATORS, FORECAST_FACTOR, MIN_SOC, NIGHT_TARGET,
-    NIGHT_TARGET_SOC, OFFPEAK_WINDOW, PV_POWER, YESTERDAY_SENSORS, WEIGHTED_ESTIMATES,
+    NIGHT_TARGET_SOC, PV_POWER, YESTERDAY_SENSORS, WEIGHTED_ESTIMATES,
     DAILY_COST, FINANCIAL_INTEGRATORS,
 )
 from .energy import energy_integrator
 from .devices import device_info
 from .meters import meter_sensors
+from .meter_specs import GRID_TARIFF_SELECTOR
+from .tariffs import CURRENT_TARIFF, CURRENT_PRICE, NEXT_TARIFF, NEXT_TARIFF_TIME, TariffPlan, daily_cost
 from .readings import Readings
 from .rolling_statistics import statistics_sensor
 from .statistics_specs import STATISTICS_SENSORS
@@ -37,10 +40,6 @@ EXCLUDED = "sensor.ems_excluded_energy_yesterday"
 PRE_PV = "sensor.ems_load_energy_non_pv_peak_pre_pv_7d_p90"
 YESTERDAY_PV = "sensor.ems_load_energy_yesterday_pv_peak"
 FORECAST = "ems_config:pv_forecast_today"
-PEAK_PRICE = "ems_config:peak_price"
-OFFPEAK_PRICE = "ems_config:offpeak_price"
-GRID_PEAK_ENERGY = "sensor.ems_grid_energy_daily_peak"
-GRID_OFFPEAK_ENERGY = "sensor.ems_grid_energy_daily_offpeak"
 GRID_POWER = "ems_config:grid_power"
 LOAD_POWER = "ems_config:load_power"
 NONESSENTIAL = "ems_config:non_essential_load_power"
@@ -58,7 +57,6 @@ EXCLUDED_SOURCES = (
     "sensor.yard0_pool_heatpump_energy_yesterday",
     "sensor.yard1_pool_pump_energy_yesterday",
 )
-PRICE_SOURCES = (PEAK_PRICE, OFFPEAK_PRICE, OFFPEAK_WINDOW)
 MEASUREMENT = SensorStateClass.MEASUREMENT
 
 
@@ -68,9 +66,9 @@ class SensorSpec:
 
     key: str
     name: str
-    unit: str
+    unit: str | None
     sources: tuple[str, ...]
-    calculate: Callable[[Readings], float]
+    calculate: Callable[[Readings], float | str | datetime | None]
     device_key: str
     device_class: SensorDeviceClass | None = None
     state_class: SensorStateClass | None = None
@@ -83,13 +81,55 @@ class SensorSpec:
 
 
 def tariff_price(readings: Readings) -> float:
-    """Select the tariff price for signed-power accounting."""
-    entity = (
-        readings.peak_price_entity
-        if readings.is_state(OFFPEAK_WINDOW, "off")
-        else readings.offpeak_price_entity
+    """Read the schedule-driven current price (never assume a default tariff)."""
+    return readings.number_required(CURRENT_PRICE)
+
+
+def _tariff_attribute(readings: Readings, key: str):
+    state = readings.hass.states.get(GRID_TARIFF_SELECTOR)
+    if state is None or state.state in ("unknown", "unavailable"):
+        raise ValueError("Grid tariff unavailable")
+    return state.attributes.get(key)
+
+
+def _active_price(readings: Readings, plan: TariffPlan) -> float:
+    state = readings.hass.states.get(GRID_TARIFF_SELECTOR)
+    if state is None:
+        raise ValueError("Grid tariff unavailable")
+    tariff = plan.by_id(state.state)
+    if not tariff.active:
+        raise ValueError("Inactive grid tariff")
+    price = readings.number_required(tariff.price_entity)
+    if not math.isfinite(price):
+        raise ValueError("Grid tariff price unavailable")
+    return price
+
+
+def _next_tariff_time(readings: Readings):
+    value = _tariff_attribute(readings, "next_tariff_time")
+    return datetime.fromisoformat(value) if value else None
+
+
+def tariff_sensors(plan: TariffPlan) -> tuple[SensorSpec, ...]:
+    """Configure economic sources dynamically, retaining all original cost IDs."""
+    prices = tuple(dict.fromkeys(t.price_entity for t in plan.tariffs))
+    sources = (GRID_TARIFF_SELECTOR, *prices)
+    return (
+        SensorSpec(DAILY_COST.key, DAILY_COST.name, "€",
+                   (*tuple(t.meter_id for t in plan.tariffs), *prices),
+                   lambda r: daily_cost(plan, r.number, r.number_required),
+                   device_key=ECONOMICS, device_class=SensorDeviceClass.MONETARY,
+                   state_class=SensorStateClass.TOTAL),
+        SensorSpec(CURRENT_TARIFF.removeprefix("sensor.ems_"), "Grid Current Tariff", None,
+                   (GRID_TARIFF_SELECTOR,), lambda r: _tariff_attribute(r, "tariff_name"), GRID),
+        SensorSpec(CURRENT_PRICE.removeprefix("sensor.ems_"), "Grid Current Price", "€/kWh",
+                   sources, lambda r: _active_price(r, plan), GRID),
+        SensorSpec(NEXT_TARIFF.removeprefix("sensor.ems_"), "Grid Next Tariff", None,
+                   (GRID_TARIFF_SELECTOR,), lambda r: _tariff_attribute(r, "next_tariff"), GRID),
+        SensorSpec(NEXT_TARIFF_TIME.removeprefix("sensor.ems_"), "Grid Next Tariff Time", None,
+                   (GRID_TARIFF_SELECTOR,), _next_tariff_time, GRID,
+                   device_class=SensorDeviceClass.TIMESTAMP),
     )
-    return readings.number_required(entity)
 
 
 def night_target(readings: Readings) -> float:
@@ -127,16 +167,6 @@ def weighted_estimate_calculation(mean_source: str, max_source: str) -> Callable
 
 
 SENSORS = (
-    SensorSpec(DAILY_COST.key, DAILY_COST.name, "€",
-               (GRID_PEAK_ENERGY, GRID_OFFPEAK_ENERGY, PEAK_PRICE, OFFPEAK_PRICE),
-               lambda r: calc.daily_grid_energy_cost(
-                   r.number(GRID_PEAK_ENERGY),
-                   r.number(GRID_OFFPEAK_ENERGY),
-                   r.number_required(r.peak_price_entity),
-                   r.number_required(r.offpeak_price_entity),
-               ),
-               device_key=ECONOMICS, device_class=SensorDeviceClass.MONETARY,
-               state_class=SensorStateClass.TOTAL),
     *(SensorSpec(spec.key, spec.name, "kWh", (spec.mean_source, spec.max_source),
                  weighted_estimate_calculation(spec.mean_source, spec.max_source),
                  device_key=CONSUMPTION)
@@ -155,11 +185,11 @@ SENSORS = (
                (USABLE, BATTERY_SOC, YESTERDAY_PV, EXCLUDED, PRE_PV, FORECAST),
                night_target, icon="mdi:battery-sync", device_key=BATTERY),
     SensorSpec("grid_cost_rate", "Grid Cost Rate", "€/h",
-               (GRID_POWER, *PRICE_SOURCES),
+               (GRID_POWER, CURRENT_PRICE),
                lambda r: r.number(GRID_POWER) / 1000 * tariff_price(r),
                state_class=MEASUREMENT, device_key=ECONOMICS),
     SensorSpec("grid_reference_cost_rate", "Grid Reference Cost Rate", "€/h",
-               (LOAD_POWER, *PRICE_SOURCES),
+               (LOAD_POWER, CURRENT_PRICE),
                lambda r: r.number(LOAD_POWER) / 1000 * tariff_price(r),
                state_class=MEASUREMENT, device_key=ECONOMICS),
     SensorSpec("instant_savings_rate", "Instant Savings Rate", "€/h",
@@ -215,11 +245,12 @@ async def async_setup_entry(
     """Create native EMS calculation and accumulated energy entities."""
     entity_ids = entity_id_map(entry)
     numbers = numeric_inputs(entry)
+    plan = entry_tariff_plan(entry)
     async_add_entities([
         EmsActivitySensor(),
-        *(EmsSensor(spec, entity_ids, numbers) for spec in SENSORS),
+        *(EmsSensor(spec, entity_ids, numbers) for spec in (*SENSORS, *tariff_sensors(plan))),
         *(energy_integrator(spec, entity_ids) for spec in (*ENERGY_INTEGRATORS, *FINANCIAL_INTEGRATORS)),
-        *meter_sensors(hass, entity_ids),
+        *meter_sensors(hass, entity_ids, plan),
     ])
     # Match the core statistics platform's update-before-add behavior.
     async_add_entities([statistics_sensor(spec) for spec in STATISTICS_SENSORS], True)
