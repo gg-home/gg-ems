@@ -20,6 +20,7 @@ NEXT_TARIFF_TIME = "sensor.ems_grid_next_tariff_time"
 _ID = re.compile(r"[a-z0-9][a-z0-9_]{0,47}")
 _PRICE_ENTITY = re.compile(r"(?:sensor|input_number)\.[a-z0-9_]+")
 _TIME = re.compile(r"(\d{2}):(\d{2})")
+_UNAVAILABLE_TARIFF_STATES = frozenset({"unknown", "unavailable"})
 
 
 def _minute(value: str) -> int:
@@ -109,7 +110,8 @@ class TariffPlan:
                 raise ValueError("invalid_name")
             if not _PRICE_ENTITY.fullmatch(tariff.price_entity):
                 raise ValueError("invalid_price")
-            if not isinstance(tariff.allow_grid_charge, bool):
+            if (not isinstance(tariff.allow_grid_charge, bool)
+                    or (tariff.allow_grid_charge and tariff.id in _UNAVAILABLE_TARIFF_STATES)):
                 raise ValueError("invalid_charge_permission")
             if tariff.active:
                 name = tariff.name.strip().casefold()
@@ -153,6 +155,8 @@ class TariffPlan:
 
     def allows_grid_charge(self, tariff_id: str | None) -> bool:
         """Only an active tariff with explicit permission may enable grid charging."""
+        if tariff_id is None or tariff_id in _UNAVAILABLE_TARIFF_STATES:
+            return False
         return any(t.id == tariff_id and t.active and t.allow_grid_charge
                    for t in self.tariffs)
 
@@ -203,7 +207,7 @@ def migrate_charge_permissions(data: Mapping) -> TariffPlan:
 def new_tariff_id(name: str, existing: set[str]) -> str:
     """Allocate a permanent non-reused ID, reserving preset identities."""
     slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")[:40] or "tariff"
-    reserved = existing | {"peak", "offpeak", "flat"}
+    reserved = existing | {"peak", "offpeak", "flat"} | _UNAVAILABLE_TARIFF_STATES
     candidate = slug
     suffix = 2
     while candidate in reserved:

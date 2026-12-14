@@ -125,7 +125,7 @@
       "overlapping_hours": "Two or more ranges overlap. Check both standard and daylight-saving schedules.",
       "uncovered_hours": "The active tariffs must cover all 24 hours in both standard and daylight-saving time.",
       "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history.",
-      "invalid_charge_permission": "Choose whether this tariff allows battery grid charging."
+      "invalid_charge_permission": "Choose a valid charging permission. Tariffs with reserved IDs unknown or unavailable cannot permit charging."
     }
   },
   "options": {
@@ -251,7 +251,7 @@
       "overlapping_hours": "Two or more ranges overlap. Check both standard and daylight-saving schedules.",
       "uncovered_hours": "The active tariffs must cover all 24 hours in both standard and daylight-saving time.",
       "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history.",
-      "invalid_charge_permission": "Choose whether this tariff allows battery grid charging."
+      "invalid_charge_permission": "Choose a valid charging permission. Tariffs with reserved IDs unknown or unavailable cannot permit charging."
     }
   },
   "selector": {

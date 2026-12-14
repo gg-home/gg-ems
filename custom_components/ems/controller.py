@@ -193,7 +193,12 @@ class EmsController:
     async def _drain_grid_permission(self) -> None:
         while self._permission_pending:
             self._permission_pending = False
-            await self._set_grid_permission()
+            try:
+                await self._set_grid_permission()
+            except Exception:
+                if not self._permission_pending:
+                    raise
+                _LOGGER.exception("Grid permission command failed; applying pending tariff decision")
 
     @callback
     def _charge_tick(self, now: datetime) -> None:
