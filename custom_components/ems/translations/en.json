@@ -58,7 +58,7 @@
       },
       "tariffs": {
         "title": "Electricity tariffs",
-        "description": "Model: {model}. Active tariffs: {tariffs}. Choose a model, configure each tariff's price and hours, then validate and return. Single and custom models disable automatic battery grid charging until stage 3; PV consumption classification retains its legacy schedule.",
+        "description": "Model: {model}. Active tariffs: {tariffs}. Choose a model, configure each tariff’s price, hours and battery grid charging permission, then validate and return. The existing smart charging strategy is still dual-only; PV consumption classification is unchanged.",
         "menu_options": {
           "tariff_model": "Choose tariff model",
           "tariff_edit": "Edit tariff",
@@ -85,12 +85,13 @@
       },
       "tariff_details": {
         "title": "Tariff configuration",
-        "description": "Select a numeric electricity price entity in €/kWh. For timed tariffs, use local HH:MM-HH:MM ranges separated by commas, e.g. 06:00-10:00, 17:00-22:00. Ranges may cross midnight; 00:00-00:00 means all day. Leave daylight-saving hours blank to use standard hours year-round.",
+        "description": "Select a numeric electricity price entity in €/kWh. For timed tariffs, use local HH:MM-HH:MM ranges separated by commas, e.g. 06:00-10:00, 17:00-22:00. Ranges may cross midnight; 00:00-00:00 means all day. Leave daylight-saving hours blank to use standard hours year-round. Allow battery charging from grid enables the configured inverter permission switch during this tariff; it does not set a charging target or start the smart charging strategy.",
         "data": {
           "name": "Tariff name",
           "price_entity": "Electricity price",
           "standard_hours": "Standard-time hours",
-          "daylight_hours": "Daylight-saving hours (optional)"
+          "daylight_hours": "Daylight-saving hours (optional)",
+          "allow_grid_charge": "Allow battery charging from grid"
         }
       },
       "tariff_remove": {
@@ -123,7 +124,8 @@
       "invalid_hours": "Use comma-separated HH:MM-HH:MM ranges, using 00:00 for midnight.",
       "overlapping_hours": "Two or more ranges overlap. Check both standard and daylight-saving schedules.",
       "uncovered_hours": "The active tariffs must cover all 24 hours in both standard and daylight-saving time.",
-      "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history."
+      "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history.",
+      "invalid_charge_permission": "Choose whether this tariff allows battery grid charging."
     }
   },
   "options": {
@@ -185,7 +187,7 @@
       },
       "tariffs": {
         "title": "Electricity tariffs",
-        "description": "Model: {model}. Active tariffs: {tariffs}. Choose a model, configure each tariff's price and hours, then validate and return. Single and custom models disable automatic battery grid charging until stage 3; PV consumption classification retains its legacy schedule.",
+        "description": "Model: {model}. Active tariffs: {tariffs}. Choose a model, configure each tariff’s price, hours and battery grid charging permission, then validate and return. The existing smart charging strategy is still dual-only; PV consumption classification is unchanged.",
         "menu_options": {
           "tariff_model": "Choose tariff model",
           "tariff_edit": "Edit tariff",
@@ -212,12 +214,13 @@
       },
       "tariff_details": {
         "title": "Tariff configuration",
-        "description": "Select a numeric electricity price entity in €/kWh. For timed tariffs, use local HH:MM-HH:MM ranges separated by commas, e.g. 06:00-10:00, 17:00-22:00. Ranges may cross midnight; 00:00-00:00 means all day. Leave daylight-saving hours blank to use standard hours year-round.",
+        "description": "Select a numeric electricity price entity in €/kWh. For timed tariffs, use local HH:MM-HH:MM ranges separated by commas, e.g. 06:00-10:00, 17:00-22:00. Ranges may cross midnight; 00:00-00:00 means all day. Leave daylight-saving hours blank to use standard hours year-round. Allow battery charging from grid enables the configured inverter permission switch during this tariff; it does not set a charging target or start the smart charging strategy.",
         "data": {
           "name": "Tariff name",
           "price_entity": "Electricity price",
           "standard_hours": "Standard-time hours",
-          "daylight_hours": "Daylight-saving hours (optional)"
+          "daylight_hours": "Daylight-saving hours (optional)",
+          "allow_grid_charge": "Allow battery charging from grid"
         }
       },
       "tariff_remove": {
@@ -247,7 +250,8 @@
       "invalid_hours": "Use comma-separated HH:MM-HH:MM ranges, using 00:00 for midnight.",
       "overlapping_hours": "Two or more ranges overlap. Check both standard and daylight-saving schedules.",
       "uncovered_hours": "The active tariffs must cover all 24 hours in both standard and daylight-saving time.",
-      "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history."
+      "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history.",
+      "invalid_charge_permission": "Choose whether this tariff allows battery grid charging."
     }
   },
   "selector": {

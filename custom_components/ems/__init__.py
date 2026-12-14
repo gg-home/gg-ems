@@ -12,6 +12,7 @@ from .const import (
     DOMAIN,
     ENERGY_INTEGRATORS,
     FINANCIAL_INTEGRATORS,
+    GRID_CHARGE_ALLOWED,
     OFFPEAK_WINDOW,
     PV_WINDOW,
     SEASON_MODE_ENTITY_ID,
@@ -30,7 +31,7 @@ from .grid_meter_migration import (
     MIGRATION_KEY, METER_SETTINGS_KEY, async_migrate_grid_meter,
 )
 from .meter_specs import GRID_METER_ENTITIES, configured_meter_entities
-from .tariffs import TARIFF_PLAN_KEY, legacy_plan
+from .tariffs import TARIFF_PLAN_KEY, legacy_plan, migrate_charge_permissions
 from .naming_migration import async_rename_entities
 from .meters import register_meter_calibration, register_meter_groups, unregister_meter_groups
 from .sensor import SENSORS, tariff_sensors
@@ -39,7 +40,7 @@ from .statistics_specs import STATISTICS_SENSORS
 PLATFORMS = [Platform.SELECT, Platform.SENSOR, Platform.BINARY_SENSOR]
 
 ENTITY_IDS = (
-    ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, PV_WINDOW, SEASON_MODE_ENTITY_ID,
+    ACTIVITY_ENTITY_ID, OFFPEAK_WINDOW, GRID_CHARGE_ALLOWED, PV_WINDOW, SEASON_MODE_ENTITY_ID,
     *(spec.entity_id for spec in SENSORS),
     *(spec.entity_id for spec in (*ENERGY_INTEGRATORS, *FINANCIAL_INTEGRATORS)),
     *(spec.entity_id for spec in STATISTICS_SENSORS),
@@ -81,7 +82,18 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data[TARIFF_PLAN_KEY] = legacy_plan({**data, **options}).as_dict()
         options.pop(TARIFF_PLAN_KEY, None)
         hass.config_entries.async_update_entry(entry, data=data, options=options, version=8)
-    return entry.version == 8
+    if entry.version == 8:
+        data, options = dict(entry.data), dict(entry.options)
+        saved = {**data, **options}
+        try:
+            plan = (migrate_charge_permissions(saved[TARIFF_PLAN_KEY])
+                    if TARIFF_PLAN_KEY in saved else legacy_plan(saved))
+        except (ValueError, KeyError, TypeError):
+            return False
+        data[TARIFF_PLAN_KEY] = plan.as_dict()
+        options.pop(TARIFF_PLAN_KEY, None)
+        hass.config_entries.async_update_entry(entry, data=data, options=options, version=9)
+    return entry.version == 9
 
 
 def _migrate_battery_settings(hass: HomeAssistant, entry: ConfigEntry) -> None:

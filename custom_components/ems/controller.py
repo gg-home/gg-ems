@@ -47,12 +47,15 @@ class EmsController:
         self._tasks: dict[str, asyncio.Task] = {}
         self._pending_tasks: set[asyncio.Task] = set()
         self._started = False
+        self._permission_started = False
+        self._permission_pending = False
 
     @callback
     def async_start(self) -> None:
         """Start after Home Assistant has finished loading entities."""
         _LOGGER.debug("Starting EMS controller (HA running=%s)", self.hass.is_running)
         if self.hass.is_running:
+            self._start_grid_permission()
             self._activate_when_ready()
         else:
             self._start_unsubscribe = self.hass.bus.async_listen_once(
@@ -62,7 +65,24 @@ class EmsController:
     @callback
     def _on_start(self, _event) -> None:
         self._start_unsubscribe = None
+        self._start_grid_permission()
         self._activate_when_ready()
+
+    @callback
+    def _start_grid_permission(self) -> None:
+        """Start permission independently of PV readiness; missing tariff fails closed."""
+        if self._permission_started:
+            return
+        self._permission_started = True
+        self._unsubscribers.extend((
+            async_track_state_change_event(
+                self.hass, [GRID_TARIFF_SELECTOR], self._grid_tariff_changed
+            ),
+            async_track_time_change(
+                self.hass, self._grid_permission_tick, hour=0, minute=5, second=0
+            ),
+        ))
+        self._request_grid_permission()
 
     @callback
     def _activate_when_ready(self, _event=None) -> None:
@@ -89,22 +109,17 @@ class EmsController:
             async_track_state_change_event(
                 self.hass, (OFFPEAK_WINDOW, PV_WINDOW), self._window_changed
             ),
-            async_track_state_change_event(
-                self.hass, [GRID_TARIFF_SELECTOR], self._grid_tariff_changed
-            ),
             async_track_time_change(self.hass, self._charge_tick, minute=[0, 30], second=0),
-            async_track_time_change(
-                self.hass, self._grid_permission_tick, hour=0, minute=5, second=0
-            ),
         ))
         self._publish_grid_tariff()
         self._run("pv_tariff", self._set_pv_tariff())
-        self._run("grid_permission", self._set_grid_permission())
 
     async def async_stop(self) -> None:
         """Remove listeners and cancel in-flight automation tasks."""
         _LOGGER.debug("Stopping EMS controller; cancelling pending automation tasks")
         self._started = False
+        self._permission_started = False
+        self._permission_pending = False
         if self._start_unsubscribe is not None:
             self._start_unsubscribe()
             self._start_unsubscribe = None
@@ -161,15 +176,24 @@ class EmsController:
             "Window event %s: %s -> %s", entity_id,
             old.state if old else None, new.state if new else None,
         )
-        if entity_id == OFFPEAK_WINDOW:
-            self._run("grid_permission", self._set_grid_permission())
         self._run("pv_tariff", self._set_pv_tariff())
 
     @callback
     def _grid_permission_tick(self, now: datetime) -> None:
         """Reapply grid charging permission daily at 00:05 local time."""
         _LOGGER.debug("Grid charge permission safeguard triggered at %s", now)
-        self._run("grid_permission", self._set_grid_permission())
+        self._request_grid_permission()
+
+    @callback
+    def _request_grid_permission(self) -> None:
+        """Coalesce requests without dropping a transition during a service call."""
+        self._permission_pending = True
+        self._run("grid_permission", self._drain_grid_permission())
+
+    async def _drain_grid_permission(self) -> None:
+        while self._permission_pending:
+            self._permission_pending = False
+            await self._set_grid_permission()
 
     @callback
     def _charge_tick(self, now: datetime) -> None:
@@ -186,8 +210,9 @@ class EmsController:
     @callback
     def _grid_tariff_changed(self, event) -> None:
         old, new = event.data.get("old_state"), event.data.get("new_state")
-        if new is not None and (old is None or old.state != new.state):
+        if (old.state if old else None) != (new.state if new else None):
             self._publish_grid_tariff()
+            self._request_grid_permission()
 
     @callback
     def _publish_grid_tariff(self) -> None:
@@ -214,18 +239,21 @@ class EmsController:
         self._activity.publish(f"PV tariff change requested: {option}", key="pv_tariff", value=option)
 
     async def _set_grid_permission(self) -> None:
-        # Unknown, unavailable and missing all fail closed, as requested.
-        service = ("turn_on" if self._plan.model == "dual"
-                   and self._readings.is_state(OFFPEAK_WINDOW, "on") else "turn_off")
+        # The configured tariff is authoritative, regardless of its name or model.
+        # Unknown, unavailable, missing and retired tariffs all fail closed.
+        state = self.hass.states.get(GRID_TARIFF_SELECTOR)
+        tariff_id = state.state if state else None
+        service = "turn_on" if self._plan.allows_grid_charge(tariff_id) else "turn_off"
         grid_charge_entity = self._entity_ids.get(
             GRID_CHARGE_SWITCH, GRID_CHARGE_SWITCH
         )
         previous = self.hass.states.get(grid_charge_entity)
-        _LOGGER.debug("Grid charge permission: current=%s requested=%s", previous, service)
+        _LOGGER.debug("Grid charge permission: tariff=%s current=%s requested=%s",
+                      tariff_id, previous, service)
         await self._call("switch", service, {"entity_id": grid_charge_entity})
         permission = "enable" if service == "turn_on" else "disable"
         self._activity.publish(
-            f"Grid charging permission: {permission} requested",
+            f"Grid charging permission: {permission} requested (tariff {tariff_id or 'unavailable'})",
             key="grid_permission", value=service,
         )
 

@@ -9,6 +9,7 @@ ACTIVITY_ENTITY_ID = "sensor.ems_activity"
 SEASON_MODE_ENTITY_ID = "select.ems_season_mode"
 SEASON_MODES = ("Winter", "Summer")
 OFFPEAK_WINDOW = "binary_sensor.ems_grid_offpeak_window"
+GRID_CHARGE_ALLOWED = "binary_sensor.ems_grid_charge_allowed"
 PV_WINDOW = "binary_sensor.ems_pv_hours_window"
 PV_POWER = "ems_config:pv_power"
 SUN = "sun.sun"

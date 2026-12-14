@@ -65,13 +65,27 @@ tariff and next tariff time are exposed as EMS Grid sensors; a single tariff has
 no next transition. The existing grid and reference cost rates use the current
 price. Meter source and statistics are not reset.
 
-**Stage 3 boundary:** dual mode retains existing battery strategy and PV
-classification, with the offpeak window following the configured dual schedule.
-The smart-charge window remains midnight–06:00. Single/custom grid accounting
-is functional, but automatic battery grid charging is disabled in these models
-rather than assuming which custom tariff is cheap; the existing PV classification
-continues to use its original schedule until stage 3. This does not implement a
-new charging strategy.
+**Stage 3.1 — Grid charging permission:** edit any active tariff and set
+**Allow battery charging from grid**. EMS controls the configured inverter grid
+charging permission switch from the active tariff, independently of tariff
+name or model. The new `binary_sensor.ems_grid_charge_allowed` reports this
+permission, not actual charging. Missing, unknown, unavailable and retired
+tariffs prohibit charging. EMS reapplies permission at startup, configuration
+reload, tariff changes and the existing 00:05 safeguard.
+
+Existing dual plans migrate with Peak disabled and Offpeak enabled (regardless
+of their display names). Existing single/custom plans migrate with permission
+disabled for every tariff, preserving their previous behavior. Newly created
+custom and single tariffs default to disabled; the new dual preset defaults
+to Offpeak enabled. Editing or retiring and restoring a tariff retains its
+configured permission and meter identity.
+
+Permission alone does not set the inverter mode or SOC target. The legacy
+midnight–06:00 smart charging algorithm remains dual-only until stage 3.2;
+non-dual users may explicitly allow the inverter permission switch, but EMS
+does not run that smart charging algorithm. Actual charging depends on the
+inverter mode and target. PV consumption classification and all forecasts
+remain unchanged until stage 3.3.
 
 ## Upgrade: external grid utility meter
 
