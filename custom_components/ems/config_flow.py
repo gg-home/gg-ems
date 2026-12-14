@@ -133,6 +133,7 @@ class TariffFlowMixin:
         errors = {}
         if user_input is not None:
             data = dict(user_input)
+            data.setdefault("allow_grid_charge", False)
             data["name"] = data["name"].strip()
             data["standard_hours"] = "00:00-00:00" if single else data["standard_hours"].strip()
             data["daylight_hours"] = "" if single else data.get("daylight_hours", "").strip()
@@ -159,6 +160,8 @@ class TariffFlowMixin:
                 return self._tariff_menu()
         fields = {
             vol.Required("name"): selector.TextSelector(),
+            vol.Required("allow_grid_charge", default=(existing or {}).get("allow_grid_charge", False)):
+                selector.BooleanSelector(),
             vol.Required("price_entity"): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["sensor", "input_number"])
             ),
@@ -240,7 +243,7 @@ class TariffFlowMixin:
 class EmsConfigFlow(TariffFlowMixin, config_entries.ConfigFlow, domain=DOMAIN):
     """Set up EMS entity mappings."""
 
-    VERSION = 8
+    VERSION = 9
     _main_menu_step = "user"
 
     async def async_step_user(self, user_input=None):

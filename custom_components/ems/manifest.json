@@ -9,7 +9,7 @@
   "issue_tracker": "https://github.com/gg-home/gg-ems/issues",
   "integration_type": "service",
   "iot_class": "calculated",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "after_dependencies": [
     "logbook",
     "recorder"

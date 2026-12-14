@@ -66,6 +66,7 @@ class Tariff:
     standard_hours: str
     daylight_hours: str = ""
     active: bool = True
+    allow_grid_charge: bool = False
 
     @property
     def meter_id(self) -> str:
@@ -79,7 +80,7 @@ class Tariff:
         return {
             "id": self.id, "name": self.name, "price_entity": self.price_entity,
             "standard_hours": self.standard_hours, "daylight_hours": self.daylight_hours,
-            "active": self.active,
+            "active": self.active, "allow_grid_charge": self.allow_grid_charge,
         }
 
 
@@ -108,6 +109,8 @@ class TariffPlan:
                 raise ValueError("invalid_name")
             if not _PRICE_ENTITY.fullmatch(tariff.price_entity):
                 raise ValueError("invalid_price")
+            if not isinstance(tariff.allow_grid_charge, bool):
+                raise ValueError("invalid_charge_permission")
             if tariff.active:
                 name = tariff.name.strip().casefold()
                 if name in names:
@@ -148,6 +151,11 @@ class TariffPlan:
                 return tariff
         raise ValueError("unknown_tariff")
 
+    def allows_grid_charge(self, tariff_id: str | None) -> bool:
+        """Only an active tariff with explicit permission may enable grid charging."""
+        return any(t.id == tariff_id and t.active and t.allow_grid_charge
+                   for t in self.tariffs)
+
     def next_change(self, now: datetime) -> tuple[Tariff, datetime] | None:
         """Find the next real instant of a tariff change, skipping nonexistent local times."""
         if len(self.active) == 1:
@@ -174,9 +182,22 @@ def legacy_plan(saved: Mapping) -> TariffPlan:
         "model": "dual",
         "tariffs": [
             Tariff("peak", "Peak", peak, "06:00-22:00", "07:00-23:00").as_dict(),
-            Tariff("offpeak", "Offpeak", offpeak, "22:00-06:00", "23:00-07:00").as_dict(),
+            Tariff("offpeak", "Offpeak", offpeak, "22:00-06:00", "23:00-07:00",
+                   allow_grid_charge=True).as_dict(),
         ],
     })
+
+
+def migrate_charge_permissions(data: Mapping) -> TariffPlan:
+    """Preserve v8 permission behavior; single/custom plans were disabled."""
+    model = data.get("model")
+    tariffs = []
+    for item in data.get("tariffs", ()):
+        tariff = dict(item)
+        tariff.setdefault("allow_grid_charge",
+                          model == "dual" and tariff["id"] == "offpeak" and tariff.get("active", True))
+        tariffs.append(tariff)
+    return TariffPlan.from_dict({"model": model, "tariffs": tariffs})
 
 
 def new_tariff_id(name: str, existing: set[str]) -> str:
@@ -208,7 +229,8 @@ def choose_model(draft: Mapping, model: str) -> dict:
         if any(tariff["id"] == tariff_id for tariff in tariffs):
             continue
         name, standard, daylight = defaults[tariff_id]
-        tariffs.append(Tariff(tariff_id, name, "", standard, daylight).as_dict())
+        tariffs.append(Tariff(tariff_id, name, "", standard, daylight,
+                              allow_grid_charge=(tariff_id == "offpeak")).as_dict())
     # An unconfigured preset discarded before saving has no historical meter.
     return {"model": model, "tariffs": [t for t in tariffs if t["active"] or t["price_entity"]]}
 

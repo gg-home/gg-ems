@@ -14,12 +14,13 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    OFFPEAK_WINDOW, PV_OFF_WATTS, PV_ON_WATTS, PV_POWER,
+    GRID_CHARGE_ALLOWED, OFFPEAK_WINDOW, PV_OFF_WATTS, PV_ON_WATTS, PV_POWER,
     PV_POWER_DELAY, PV_WINDOW, SUN, SUN_DELAY,
 )
 from .calculations import is_offpeak, pv_window_state, sun_in_window
 from .entity_config import entity_id_map, entry_tariff_plan, resolve_entity_id
 from .tariffs import TariffPlan
+from .meter_specs import GRID_TARIFF_SELECTOR
 from .devices import device_info
 from .device_specs import GRID, SOLAR
 from .readings import Readings
@@ -28,8 +29,42 @@ from .readings import Readings
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    """Create the two EMS windows."""
-    async_add_entities([GridOffpeakWindow(entry_tariff_plan(entry)), PvHoursWindow(entity_id_map(entry))])
+    """Create the EMS windows and tariff-based charging permission."""
+    plan = entry_tariff_plan(entry)
+    async_add_entities([GridOffpeakWindow(plan), GridChargeAllowed(plan),
+                        PvHoursWindow(entity_id_map(entry))])
+
+
+class GridChargeAllowed(BinarySensorEntity):
+    """Report configured tariff permission, not actual inverter charging."""
+
+    _attr_name = "EMS Grid Charge Allowed"
+    _attr_unique_id = "ems_grid_charge_allowed"
+    _attr_should_poll = False
+    _attr_device_info = device_info(GRID)
+    entity_id = GRID_CHARGE_ALLOWED
+
+    def __init__(self, plan: TariffPlan) -> None:
+        self._plan = plan
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_state_change_event(self.hass, [GRID_TARIFF_SELECTOR], self._changed)
+        )
+        self._refresh()
+
+    @callback
+    def _refresh(self) -> None:
+        state = self.hass.states.get(GRID_TARIFF_SELECTOR)
+        self._attr_is_on = self._plan.allows_grid_charge(state.state if state else None)
+
+    @callback
+    def _changed(self, _event) -> None:
+        previous = self.is_on
+        self._refresh()
+        if previous != self.is_on:
+            self.async_write_ha_state()
 
 
 class GridOffpeakWindow(BinarySensorEntity):
