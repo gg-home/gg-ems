@@ -1,7 +1,6 @@
 # EMS configuration
 
-Select EMS's configurable external entity inputs during setup, grouped by Grid
-and Tariffs, Battery and Inverter, Solar and Forecast, and Load. Change them later
+Select EMS's configurable external entity inputs during setup, grouped by Grid Measurements, Electricity Tariffs, Battery and Inverter, Solar and Forecast, and Load. Change them later
 from the integration's **Configure** menu. EMS-owned sensors and daily tariff
 selectors are created by the integration; do not define them in YAML.
 
@@ -23,7 +22,8 @@ are not deleted; other automations may still use them.
 
 | Configuration section | Entity types to select |
 | --- | --- |
-| Grid and Tariffs | Numeric price entities, grid power sensor, cumulative grid import energy sensor |
+| Grid measurements | Grid power sensor, cumulative grid import energy sensor |
+| Electricity tariffs | Numeric price entity per tariff, local-time schedules |
 | Battery and Inverter | Battery SOC and power sensors, grid charge switch, charge mode selector, charge target number |
 | Solar and Forecast | PV power and daily energy sensors, forecast for today and remaining forecast sensors |
 | Load | Total load power, non-essential load power, and total load energy sensors |
@@ -31,11 +31,47 @@ are not deleted; other automations may still use them.
 The inverter charge mode selector must provide `Allow Grid` and
 `No Grid or Gen`. The selected price entities must have numeric values in €/kWh.
 Select a cumulative **import-only** energy sensor in kWh (not grid power,
-net import/export or daily tariff energy). EMS creates the grid daily peak and
-offpeak meters and controls their tariff selector. The existing price schedule,
-battery control and cost entity IDs are unchanged. Additional compatible EMS PV
+net import/export or daily tariff energy). EMS creates a daily meter for every configured tariff and controls their tariff selector. Existing peak/offpeak meter and cost entity IDs are unchanged. Additional compatible EMS PV
 tariff selectors may carry the `has_pv_tariffs` label. Forecast updates remain
 externally managed. Changing selections reloads EMS without a Home Assistant restart.
+
+## Electricity tariffs (stage 2)
+
+Open **Configure → Electricity tariffs → Choose tariff model**. Choose Single
+(one all-day price), Peak / offpeak (two tariffs), or Custom (add, edit, retire
+or restore any number of tariffs). Edit each active tariff to select an existing
+numeric price entity in €/kWh and its hours. The dual preset retains the original
+Bulgarian schedule: peak 06:00–22:00 standard time, 07:00–23:00 daylight-saving
+time; offpeak covers the remaining hours. Use comma-separated local
+`HH:MM-HH:MM` ranges for split periods, overnight ranges for cross-midnight
+windows, and `00:00-00:00` for 24 hours. An empty daylight-saving schedule uses
+the standard schedule. Both schedules must cover every minute exactly once.
+Validate and return, then save the overall EMS configuration.
+
+Existing version-7 installations migrate to the dual model using their own
+selected price entities; no meter, history or statistics are renamed or reset.
+Every tariff has a permanent internal ID. Editing a name or schedule preserves
+its meter. Retiring a tariff keeps its meter and historical data, but removes
+it from future collection; today's previously collected energy is still included
+in the daily cost. The single preset uses `flat`; dual uses `peak` and `offpeak`.
+The original cost calculation values all of today's recorded tariff energy
+at the corresponding currently selected price. Intraday price changes therefore
+revalue today's meter balance (as before); use a stable price per tariff and
+prefer changing configuration away from boundaries.
+
+`select.ems_grid_energy_daily` follows the schedule automatically and rejects
+manual selection of a different tariff. Grid current tariff, current price, next
+tariff and next tariff time are exposed as EMS Grid sensors; a single tariff has
+no next transition. The existing grid and reference cost rates use the current
+price. Meter source and statistics are not reset.
+
+**Stage 3 boundary:** dual mode retains existing battery strategy and PV
+classification, with the offpeak window following the configured dual schedule.
+The smart-charge window remains midnight–06:00. Single/custom grid accounting
+is functional, but automatic battery grid charging is disabled in these models
+rather than assuming which custom tariff is cheap; the existing PV classification
+continues to use its original schedule until stage 3. This does not implement a
+new charging strategy.
 
 ## Upgrade: external grid utility meter
 
