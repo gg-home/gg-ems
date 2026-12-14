@@ -5,19 +5,18 @@
         "title": "Configure EMS",
         "description": "Configure EMS inputs and select existing Home Assistant entities. Complete each section before finishing setup.",
         "menu_options": {
-          "grid": "Grid and tariffs",
+          "grid": "Grid measurements",
           "battery": "Battery and inverter",
           "solar": "Solar and forecast",
           "load": "Load",
-          "finish": "Finish"
+          "finish": "Finish",
+          "tariffs": "Electricity tariffs"
         }
       },
       "grid": {
-        "title": "Grid and tariffs",
-        "description": "Select the grid power and cumulative grid import energy sensors, plus peak and off-peak electricity prices. EMS creates and switches the daily tariff meters automatically.",
+        "title": "Grid measurements",
+        "description": "Select the grid power and cumulative import energy sensors. Configure electricity prices and schedules separately in Electricity tariffs.",
         "data": {
-          "peak_price_entity": "Peak electricity price",
-          "offpeak_price_entity": "Off-peak electricity price",
           "grid_power_entity": "Grid power",
           "total_grid_import_energy_entity": "Total grid import energy"
         }
@@ -56,10 +55,75 @@
       },
       "finish": {
         "title": "Finish EMS setup"
+      },
+      "tariffs": {
+        "title": "Electricity tariffs",
+        "description": "Model: {model}. Active tariffs: {tariffs}. Choose a model, configure each tariff's price and hours, then validate and return. Single and custom models disable automatic battery grid charging until stage 3; PV consumption classification retains its legacy schedule.",
+        "menu_options": {
+          "tariff_model": "Choose tariff model",
+          "tariff_edit": "Edit tariff",
+          "tariff_add": "Add tariff",
+          "tariff_remove": "Retire tariff",
+          "tariff_restore": "Restore retired tariff",
+          "tariff_save": "Validate and return",
+          "tariff_cancel": "Discard tariff changes"
+        }
+      },
+      "tariff_model": {
+        "title": "Tariff model",
+        "description": "Single: one price all day. Dual: peak and offpeak, initially using the Bulgarian winter/summer timetable. Custom: any number of tariffs. Changing models retains previous meter histories.",
+        "data": {
+          "model": "Model"
+        }
+      },
+      "tariff_edit": {
+        "title": "Edit tariff",
+        "description": "Select a tariff. Editing its name does not change its meter identity.",
+        "data": {
+          "tariff_id": "Tariff"
+        }
+      },
+      "tariff_details": {
+        "title": "Tariff configuration",
+        "description": "Select a numeric electricity price entity in €/kWh. For timed tariffs, use local HH:MM-HH:MM ranges separated by commas, e.g. 06:00-10:00, 17:00-22:00. Ranges may cross midnight; 00:00-00:00 means all day. Leave daylight-saving hours blank to use standard hours year-round.",
+        "data": {
+          "name": "Tariff name",
+          "price_entity": "Electricity price",
+          "standard_hours": "Standard-time hours",
+          "daylight_hours": "Daylight-saving hours (optional)"
+        }
+      },
+      "tariff_remove": {
+        "title": "Retire tariff",
+        "description": "The tariff stops collecting energy; its existing sensor and history remain. Fill the resulting schedule gap before saving.",
+        "data": {
+          "tariff_id": "Tariff"
+        }
+      },
+      "tariff_restore": {
+        "title": "Restore tariff",
+        "description": "Restore the same meter identity and existing history. Edit its schedule as needed before saving.",
+        "data": {
+          "tariff_id": "Tariff"
+        }
+      },
+      "tariff_save": {
+        "title": "Tariff validation",
+        "description": "The schedule cannot be saved yet. Submit to return to the tariff editor and correct the problem."
       }
     },
     "abort": {
       "already_configured": "EMS is already configured."
+    },
+    "error": {
+      "invalid_model": "Select the correct number of active tariffs for this model.",
+      "invalid_name": "Enter a nonempty name of up to 80 characters.",
+      "invalid_price": "Every retained tariff must have a valid numeric price entity selected. Edit the tariff or complete its setup.",
+      "duplicate_tariff": "Active tariff names and permanent IDs must be unique.",
+      "invalid_hours": "Use comma-separated HH:MM-HH:MM ranges, using 00:00 for midnight.",
+      "overlapping_hours": "Two or more ranges overlap. Check both standard and daylight-saving schedules.",
+      "uncovered_hours": "The active tariffs must cover all 24 hours in both standard and daylight-saving time.",
+      "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history."
     }
   },
   "options": {
@@ -68,19 +132,18 @@
         "title": "EMS configuration",
         "description": "Update an entity group, then choose Save changes when finished. EMS reloads after saving; Home Assistant does not need a restart.",
         "menu_options": {
-          "grid": "Grid and tariffs",
+          "grid": "Grid measurements",
           "battery": "Battery and inverter",
           "solar": "Solar and forecast",
           "load": "Load",
-          "finish": "Save changes"
+          "finish": "Save changes",
+          "tariffs": "Electricity tariffs"
         }
       },
       "grid": {
-        "title": "Grid and tariffs",
-        "description": "Select the grid power and cumulative grid import energy sensors, plus peak and off-peak electricity prices. EMS creates and switches the daily tariff meters automatically.",
+        "title": "Grid measurements",
+        "description": "Select the grid power and cumulative import energy sensors. Configure electricity prices and schedules separately in Electricity tariffs.",
         "data": {
-          "peak_price_entity": "Peak electricity price",
-          "offpeak_price_entity": "Off-peak electricity price",
           "grid_power_entity": "Grid power",
           "total_grid_import_energy_entity": "Total grid import energy"
         }
@@ -119,6 +182,80 @@
       },
       "finish": {
         "title": "Save EMS configuration"
+      },
+      "tariffs": {
+        "title": "Electricity tariffs",
+        "description": "Model: {model}. Active tariffs: {tariffs}. Choose a model, configure each tariff's price and hours, then validate and return. Single and custom models disable automatic battery grid charging until stage 3; PV consumption classification retains its legacy schedule.",
+        "menu_options": {
+          "tariff_model": "Choose tariff model",
+          "tariff_edit": "Edit tariff",
+          "tariff_add": "Add tariff",
+          "tariff_remove": "Retire tariff",
+          "tariff_restore": "Restore retired tariff",
+          "tariff_save": "Validate and return",
+          "tariff_cancel": "Discard tariff changes"
+        }
+      },
+      "tariff_model": {
+        "title": "Tariff model",
+        "description": "Single: one price all day. Dual: peak and offpeak, initially using the Bulgarian winter/summer timetable. Custom: any number of tariffs. Changing models retains previous meter histories.",
+        "data": {
+          "model": "Model"
+        }
+      },
+      "tariff_edit": {
+        "title": "Edit tariff",
+        "description": "Select a tariff. Editing its name does not change its meter identity.",
+        "data": {
+          "tariff_id": "Tariff"
+        }
+      },
+      "tariff_details": {
+        "title": "Tariff configuration",
+        "description": "Select a numeric electricity price entity in €/kWh. For timed tariffs, use local HH:MM-HH:MM ranges separated by commas, e.g. 06:00-10:00, 17:00-22:00. Ranges may cross midnight; 00:00-00:00 means all day. Leave daylight-saving hours blank to use standard hours year-round.",
+        "data": {
+          "name": "Tariff name",
+          "price_entity": "Electricity price",
+          "standard_hours": "Standard-time hours",
+          "daylight_hours": "Daylight-saving hours (optional)"
+        }
+      },
+      "tariff_remove": {
+        "title": "Retire tariff",
+        "description": "The tariff stops collecting energy; its existing sensor and history remain. Fill the resulting schedule gap before saving.",
+        "data": {
+          "tariff_id": "Tariff"
+        }
+      },
+      "tariff_restore": {
+        "title": "Restore tariff",
+        "description": "Restore the same meter identity and existing history. Edit its schedule as needed before saving.",
+        "data": {
+          "tariff_id": "Tariff"
+        }
+      },
+      "tariff_save": {
+        "title": "Tariff validation",
+        "description": "The schedule cannot be saved yet. Submit to return to the tariff editor and correct the problem."
+      }
+    },
+    "error": {
+      "invalid_model": "Select the correct number of active tariffs for this model.",
+      "invalid_name": "Enter a nonempty name of up to 80 characters.",
+      "invalid_price": "Every retained tariff must have a valid numeric price entity selected. Edit the tariff or complete its setup.",
+      "duplicate_tariff": "Active tariff names and permanent IDs must be unique.",
+      "invalid_hours": "Use comma-separated HH:MM-HH:MM ranges, using 00:00 for midnight.",
+      "overlapping_hours": "Two or more ranges overlap. Check both standard and daylight-saving schedules.",
+      "uncovered_hours": "The active tariffs must cover all 24 hours in both standard and daylight-saving time.",
+      "entity_conflict": "One or more meter IDs are occupied or renamed. Resolve the conflict without deleting history."
+    }
+  },
+  "selector": {
+    "tariff_model": {
+      "options": {
+        "single": "Single tariff",
+        "dual": "Peak / offpeak",
+        "custom": "Custom tariffs"
       }
     }
   }
