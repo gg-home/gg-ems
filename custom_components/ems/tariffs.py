@@ -41,7 +41,10 @@ def parse_hours(value: str) -> tuple[tuple[int, int], ...]:
         parts = period.split("-")
         if len(parts) != 2:
             raise ValueError("invalid_hours")
-        windows.append((_minute(parts[0]), _minute(parts[1])))
+        start, end = _minute(parts[0]), _minute(parts[1])
+        if start == end and start != 0:
+            raise ValueError("invalid_hours")
+        windows.append((start, end))
     return tuple(windows)
 
 
@@ -136,7 +139,7 @@ class TariffPlan:
 
     def at(self, now: datetime) -> Tariff:
         """Resolve a local wall-clock minute, including daylight-saving changes."""
-        schedule = self.daylight if (now.dst() or timedelta()) != timedelta() else self.standard
+        schedule = self.daylight if (now.dst() or timedelta()) > timedelta() else self.standard
         return schedule[now.hour * 60 + now.minute]
 
     def by_id(self, tariff_id: str) -> Tariff:
@@ -206,7 +209,8 @@ def choose_model(draft: Mapping, model: str) -> dict:
             continue
         name, standard, daylight = defaults[tariff_id]
         tariffs.append(Tariff(tariff_id, name, "", standard, daylight).as_dict())
-    return {"model": model, "tariffs": tariffs}
+    # An unconfigured preset discarded before saving has no historical meter.
+    return {"model": model, "tariffs": [t for t in tariffs if t["active"] or t["price_entity"]]}
 
 
 def daily_cost(plan: TariffPlan, energy: Callable[[str], float],

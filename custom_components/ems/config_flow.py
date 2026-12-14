@@ -103,13 +103,13 @@ class TariffFlowMixin:
         })
         return self.async_show_form(step_id="tariff_model", data_schema=schema)
 
-    def _tariff_choice(self, *, active_only=True):
+    def _tariff_choice(self):
         return vol.Schema({
             vol.Required("tariff_id"): selector.SelectSelector(
                 selector.SelectSelectorConfig(options=[
                     selector.SelectOptionDict(value=t["id"], label=t["name"])
                     for t in self._tariff_draft["tariffs"]
-                    if t["active"] or not active_only
+                    if t["active"]
                 ])
             )
         })
@@ -181,6 +181,8 @@ class TariffFlowMixin:
             for tariff in self._tariff_draft["tariffs"]:
                 if tariff["id"] == user_input["tariff_id"]:
                     tariff["active"] = False
+            self._tariff_draft["tariffs"] = [t for t in self._tariff_draft["tariffs"]
+                                            if t["active"] or t["price_entity"]]
             return self._tariff_menu()
         return self.async_show_form(step_id="tariff_remove", data_schema=self._tariff_choice())
 

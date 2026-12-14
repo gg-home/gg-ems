@@ -16,20 +16,6 @@ class Readings:
         self.entity_ids = entity_ids or {}
         self._numbers = numbers or {}
 
-    @property
-    def peak_price_entity(self) -> str:
-        """Return the selected peak price source, with the legacy default."""
-        return self.entity_ids.get(
-            "ems_config:peak_price", "input_number.energy_price_peak"
-        )
-
-    @property
-    def offpeak_price_entity(self) -> str:
-        """Return the selected off-peak price source, with the legacy default."""
-        return self.entity_ids.get(
-            "ems_config:offpeak_price", "input_number.energy_price_offpeak"
-        )
-
     def number(self, entity_id: str, default: float = 0) -> float:
         """Read a configured number or numeric state with the supplied fallback."""
         if entity_id in self._numbers:

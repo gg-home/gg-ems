@@ -6,11 +6,10 @@ import math
 from homeassistant.components.utility_meter.const import DATA_TARIFF_SENSORS, DATA_UTILITY
 from homeassistant.components.utility_meter.select import TariffSelect
 from homeassistant.components.utility_meter.sensor import UtilityMeterSensor
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.event import async_track_time_change
-from homeassistant.core import callback
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_platform_entity_service
@@ -50,6 +49,17 @@ def unregister_meter_groups(hass: HomeAssistant) -> None:
         groups.pop(meter.native_key, None)
 
 
+class GridUtilityMeterSensor(UtilityMeterSensor):
+    """Ignore schedule metadata-only updates so core never subscribes twice."""
+
+    @callback
+    def async_tariff_change(self, event) -> None:
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if old is not None and new is not None and old.state == new.state:
+            return
+        super().async_tariff_change(event)
+
+
 def meter_sensors(
     hass: HomeAssistant, entity_ids: dict[str, str] | None = None,
     plan: TariffPlan | None = None,
@@ -67,7 +77,8 @@ def meter_sensors(
         else:
             name = f"{meter.name} {TARIFF_NAMES[spec.tariff]}" if spec.tariff else meter.name
         group = hass.data[DATA_UTILITY][meter.native_key]
-        sensor = UtilityMeterSensor(
+        sensor_class = GridUtilityMeterSensor if meter.key == GRID_METER.key else UtilityMeterSensor
+        sensor = sensor_class(
             cron_pattern=None, delta_values=False, meter_offset=timedelta(0),
             meter_type="daily", name=name, net_consumption=False,
             parent_meter=meter.native_key,

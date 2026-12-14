@@ -230,9 +230,11 @@ class EmsController:
         )
 
     async def _smart_charge(self, now: datetime) -> None:
+        if self._plan.model != "dual":
+            return  # Stage 3 will define charging policy for non-dual models.
         current = self._readings.number(BATTERY_SOC)
         target = round(self._readings.number(NIGHT_TARGET))
-        active = self._plan.model == "dual" and is_smart_charge_window(now)
+        active = is_smart_charge_window(now)
         _LOGGER.debug(
             "Smart charge decision: time=%s active=%s SOC=%s target=%s "
             "SOC source=%s target source=%s grid permission=%s",
